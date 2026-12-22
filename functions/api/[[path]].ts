@@ -22,10 +22,11 @@ import {
 } from '../lib/keyRouter.ts';
 import { createRuntimeTelemetry, extractTokenUsage } from '../lib/telemetry.ts';
 
-interface Env {
+export interface Env {
   GEMINI_API_KEY?: string;
   GEMINI_API_KEYS?: string;
-  [key: string]: string | undefined;
+  ASSETS?: { fetch(request: Request): Promise<Response> };
+  [key: string]: unknown;
 }
 
 interface PagesContext {
@@ -47,10 +48,14 @@ const ttsBlockedPerKey = new Map<string, number>();
 const telemetry = createRuntimeTelemetry();
 let keyRotationCursor = 0;
 
+function asEnvString(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim().length > 0 ? value : undefined;
+}
+
 function getEnvKeyNames(env: Env): string[] {
   const names: string[] = [];
   for (const key of Object.keys(env)) {
-    if (/^GEMINI_API_KEYS?(?:_\d+)?$/i.test(key) && typeof env[key] === 'string' && env[key]!.trim().length > 0) {
+    if (/^GEMINI_API_KEYS?(?:_\d+)?$/i.test(key) && asEnvString(env[key])) {
       names.push(key);
     }
   }
@@ -58,15 +63,15 @@ function getEnvKeyNames(env: Env): string[] {
 }
 
 function getApiKeyPool(env: Env): ParsedKeyEntry[] {
-  const rawValues: (string | undefined)[] = [env.GEMINI_API_KEY, env.GEMINI_API_KEYS];
+  const rawValues: (string | undefined)[] = [asEnvString(env.GEMINI_API_KEY), asEnvString(env.GEMINI_API_KEYS)];
   for (let i = 2; i <= 20; i++) {
-    rawValues.push(env[`GEMINI_API_KEYS_${i}`]);
+    rawValues.push(asEnvString(env[`GEMINI_API_KEYS_${i}`]));
   }
   for (let i = 2; i <= 50; i++) {
-    rawValues.push(env[`GEMINI_API_KEY_${i}`]);
+    rawValues.push(asEnvString(env[`GEMINI_API_KEY_${i}`]));
   }
   for (const name of getEnvKeyNames(env)) {
-    const v = env[name];
+    const v = asEnvString(env[name]);
     if (v && !rawValues.includes(v)) {
       rawValues.push(v);
     }
@@ -620,8 +625,11 @@ const LIVE_SKETCH_SCHEMA = {
   required: ['title', 'subjectTag', 'summary', 'steps', 'noteBullets', 'formulas', 'flashcards'],
 };
 
-export async function onRequest(context: PagesContext): Promise<Response> {
-  const { request, env } = context;
+export async function handleApiRequest(
+  request: Request,
+  env: Env,
+  runtime: 'cloudflare-pages' | 'cloudflare-workers' = 'cloudflare-pages'
+): Promise<Response> {
   const url = new URL(request.url);
   const subPath = url.pathname.replace(/^\/api\/?/, '');
   const apiKeys = getApiKeyPool(env);
@@ -646,7 +654,7 @@ export async function onRequest(context: PagesContext): Promise<Response> {
       keyPoolSize: apiKeys.length,
       envKeyNames,
       modelPool: getModelTiersForTask('sketch').map((t) => t.model),
-      runtime: 'cloudflare-pages',
+      runtime,
       telemetry: snap,
     });
   }
@@ -715,8 +723,8 @@ export async function onRequest(context: PagesContext): Promise<Response> {
         {
           error:
             language === 'bn'
-              ? 'Cloudflare Pages-এ GEMINI_API_KEY সেট করা নেই।'
-              : 'GEMINI_API_KEY is not configured in Cloudflare Pages secrets.',
+              ? 'Cloudflare-এ GEMINI_API_KEY/GEMINI_API_KEYS সেট করা নেই।'
+              : 'GEMINI_API_KEY/GEMINI_API_KEYS is not configured in Cloudflare secrets.',
         },
         503
       );
@@ -1001,4 +1009,8 @@ export async function onRequest(context: PagesContext): Promise<Response> {
   }
 
   return jsonResponse({ error: 'Unknown API endpoint' }, 404);
+}
+
+export async function onRequest(context: PagesContext): Promise<Response> {
+  return handleApiRequest(context.request, context.env, 'cloudflare-pages');
 }

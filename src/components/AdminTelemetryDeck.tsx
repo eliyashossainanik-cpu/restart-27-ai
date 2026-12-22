@@ -195,7 +195,13 @@ export function AdminTelemetryDeck({
             <div className="mt-0.5 flex flex-wrap items-center gap-2 font-mono text-xs text-slate-400">
               <span>{adminEmail}</span>
               <span className="text-slate-600" aria-hidden="true">·</span>
-              <span>{serverEngine.runtime === 'cloudflare-pages' ? 'Cloudflare Edge' : 'Express Node'}</span>
+              <span>
+                {serverEngine.runtime === 'cloudflare-workers'
+                  ? 'Cloudflare Workers'
+                  : serverEngine.runtime === 'cloudflare-pages'
+                    ? 'Cloudflare Pages'
+                    : 'Express Node'}
+              </span>
               <span className="text-slate-600" aria-hidden="true">·</span>
               <span>
                 {language === 'bn' ? `সর্বমোট লেসন: ${totalLessonsAllUsers}` : `Lifetime Lessons: ${totalLessonsAllUsers}`}
@@ -668,8 +674,8 @@ export function AdminTelemetryDeck({
                 {keyPoolReady > 0
                   ? `${language === 'bn' ? 'সিক্রেট ভেরিয়েবল' : 'Secrets'}: ${(serverEngine.envKeyNames || []).join(', ') || 'GEMINI_API_KEY'}`
                   : language === 'bn'
-                    ? 'Cloudflare Pages-এ GEMINI_API_KEYS সেভ করে Deployments → Retry deployment দিন।'
-                    : 'Save GEMINI_API_KEYS in Cloudflare Pages Secrets and Retry deployment.'}
+                    ? 'Cloudflare Workers/Pages-এ GEMINI_API_KEYS সেভ করে নতুন করে ডিপ্লয়/Retry দিন।'
+                    : 'Save GEMINI_API_KEYS in Cloudflare Workers/Pages Secrets and redeploy.'}
               </p>
             </div>
 
