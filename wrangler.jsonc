@@ -1,14 +1,8 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "restart-27-ai",
-  "main": "worker.ts",
+  "name": "restartai",
+  "pages_build_output_dir": "dist",
   "compatibility_date": "2026-12-01",
-  "assets": {
-    "directory": "./dist",
-    "binding": "ASSETS",
-    "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*"]
-  },
   "vars": {
     "APP_NAME": "RESTART AI"
   }
