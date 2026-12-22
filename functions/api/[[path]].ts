@@ -1,0 +1,933 @@
+/**
+ * RESTART AI — Cloudflare Pages Edge API Proxy
+ *
+ * Web-standard Worker handler (zero Node-only imports) that serves:
+ *  - GET  /api/health
+ *  - POST /api/teach
+ *  - POST /api/generate-lesson-video
+ *  - POST /api/generate-live-sketch
+ *  - POST /api/tts-speech
+ *
+ * Configure GEMINI_API_KEY as an encrypted secret in Cloudflare Pages:
+ *   npx wrangler pages secret put GEMINI_API_KEY
+ */
+
+import {
+  classifyGeminiFailure,
+  getModelTiersForTask,
+  orderKeysForTier,
+  parseApiKeyPool,
+  type ParsedKeyEntry,
+  type TaskKind,
+} from '../lib/keyRouter.ts';
+
+interface Env {
+  GEMINI_API_KEY?: string;
+  GEMINI_API_KEYS?: string;
+  [key: string]: string | undefined;
+}
+
+interface PagesContext {
+  request: Request;
+  env: Env;
+  params: { path?: string[] | string };
+}
+
+const GEMINI_INTERACTIONS_URL = 'https://generativelanguage.googleapis.com/v1beta/interactions';
+
+const VALID_VIEWS = new Set(['video', 'whiteboard', 'notes']);
+
+// Per-isolate LRU caches reduce Gemini API quota usage across repeated popular prompts
+const sketchCache = new Map<string, Record<string, unknown>>();
+const videoCache = new Map<string, Record<string, unknown>>();
+const ttsCache = new Map<string, { audioBase64: string; mimeType: string; provider: 'gemini' | 'standard' }>();
+const keyModelCooldownUntil = new Map<string, number>();
+const ttsBlockedPerKey = new Map<string, number>();
+let keyRotationCursor = 0;
+
+function getApiKeyPool(env: Env): ParsedKeyEntry[] {
+  const rawValues: (string | undefined)[] = [env.GEMINI_API_KEY, env.GEMINI_API_KEYS];
+  for (let i = 2; i <= 20; i++) {
+    rawValues.push(env[`GEMINI_API_KEYS_${i}`]);
+  }
+  for (let i = 2; i <= 50; i++) {
+    rawValues.push(env[`GEMINI_API_KEY_${i}`]);
+  }
+  return parseApiKeyPool(rawValues, 2000);
+}
+
+function normalizeServerCacheKey(language: string, prompt: string): string {
+  const norm = prompt
+    .normalize('NFC')
+    .trim()
+    .toLowerCase()
+    .replace(/কীভাবে/g, 'কিভাবে')
+    .replace(/কী/g, 'কি')
+    .replace(/হয়/g, 'হয়')
+    .replace(/যায়/g, 'যায়')
+    .replace(/রয়েছে/g, 'রয়েছে')
+    .replace(/তৈরী/g, 'তৈরি')
+    .replace(/[?।!.,;:'"()[\]{}]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return `${language === 'bn' ? 'bn' : 'en'}:${norm}`;
+}
+
+function getAllTtsBlockedUntil(keys: ParsedKeyEntry[]): number {
+  if (keys.length === 0) return 0;
+  let minUntil = Infinity;
+  for (const entry of keys) {
+    const until = ttsBlockedPerKey.get(entry.key) || 0;
+    if (until < minUntil) minUntil = until;
+  }
+  return Number.isFinite(minUntil) ? minUntil : 0;
+}
+
+function isUnsafeEducationalPrompt(text: string): boolean {
+  return /\b(porn|porno|pornography|xxx|hentai|xvideos|xnxx|onlyfans|nude|nudity|naked|sex video|sex kivabe|blowjob|masturbat|fuck|bitch|dick|pussy)\b/i.test(
+    text
+  );
+}
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+    },
+  });
+}
+
+function lruSet<V>(map: Map<string, V>, key: string, value: V, maxSize: number): void {
+  if (map.has(key)) map.delete(key);
+  if (map.size >= maxSize) {
+    const oldest = map.keys().next().value;
+    if (oldest !== undefined) map.delete(oldest);
+  }
+  map.set(key, value);
+}
+
+function sanitizeBase64Image(dataUrl?: unknown): { mimeType: string; data: string } | null {
+  if (!dataUrl || typeof dataUrl !== 'string') return null;
+  const match = dataUrl.match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/);
+  if (!match || match[2].length > 6_000_000) return null;
+  return { mimeType: match[1], data: match[2] };
+}
+
+function extractInteractionText(payload: Record<string, unknown>): string {
+  if (typeof payload.output_text === 'string' && payload.output_text.trim()) {
+    return payload.output_text.trim();
+  }
+  const outputs = Array.isArray(payload.outputs) ? payload.outputs : [];
+  for (const item of outputs) {
+    if (item && typeof item === 'object') {
+      const rec = item as Record<string, unknown>;
+      if (rec.type === 'text' && typeof rec.text === 'string' && rec.text.trim()) {
+        return rec.text.trim();
+      }
+    }
+  }
+  return '';
+}
+
+function extractInteractionAudio(payload: Record<string, unknown>): { data: string; mimeType: string } | null {
+  const outAudio = payload.output_audio as Record<string, unknown> | undefined;
+  if (outAudio && typeof outAudio.data === 'string' && outAudio.data) {
+    return {
+      data: outAudio.data,
+      mimeType: typeof outAudio.mime_type === 'string' ? outAudio.mime_type : 'audio/wav',
+    };
+  }
+  const outputs = Array.isArray(payload.outputs) ? payload.outputs : [];
+  for (const item of outputs) {
+    if (item && typeof item === 'object') {
+      const rec = item as Record<string, unknown>;
+      if (rec.type === 'audio' && typeof rec.data === 'string' && rec.data) {
+        return {
+          data: rec.data,
+          mimeType: typeof rec.mime_type === 'string' ? rec.mime_type : 'audio/wav',
+        };
+      }
+    }
+  }
+  return null;
+}
+
+function arrayBufferToBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  const chunkSize = 0x8000;
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+function splitSpeechChunks(input: string, maxLen = 185): string[] {
+  const cleaned = input.replace(/\s+/g, ' ').trim();
+  if (!cleaned) return [];
+  if (cleaned.length <= maxLen) return [cleaned];
+
+  const sentences = cleaned.split(/(?<=[।.!?])\s+/);
+  const chunks: string[] = [];
+  let current = '';
+  const pushPiece = (piece: string) => {
+    if ((current + ' ' + piece).trim().length <= maxLen) {
+      current = (current + ' ' + piece).trim();
+    } else {
+      if (current) chunks.push(current);
+      if (piece.length <= maxLen) {
+        current = piece;
+      } else {
+        const words = piece.split(' ');
+        let line = '';
+        for (const w of words) {
+          if ((line + ' ' + w).trim().length <= maxLen) {
+            line = (line + ' ' + w).trim();
+          } else {
+            if (line) chunks.push(line);
+            line = w.slice(0, maxLen);
+          }
+        }
+        current = line;
+      }
+    }
+  };
+
+  for (const sentence of sentences) {
+    if (sentence.length <= maxLen) {
+      pushPiece(sentence);
+    } else {
+      const clauses = sentence.split(/(?<=[,;:])\s+/);
+      for (const clause of clauses) {
+        pushPiece(clause);
+      }
+    }
+  }
+  if (current) chunks.push(current);
+  return chunks.slice(0, 6);
+}
+
+async function fetchStandardTtsMp3(
+  text: string,
+  lang: 'bn' | 'en'
+): Promise<{ audioBase64: string; mimeType: string; provider: 'standard' } | null> {
+  const fetchChunkWithClient = async (chunk: string, client: 'tw-ob' | 'gtx'): Promise<Uint8Array | null> => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5500);
+    try {
+      const url = `https://translate.googleapis.com/translate_tts?ie=UTF-8&q=${encodeURIComponent(chunk)}&tl=${lang}&client=${client}`;
+      const resp = await fetch(url, {
+        signal: controller.signal,
+        headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
+      });
+      if (!resp.ok) return null;
+      const arr = await resp.arrayBuffer();
+      if (arr.byteLength < 256) return null;
+      return new Uint8Array(arr);
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  try {
+    const chunks = splitSpeechChunks(text, 185);
+    if (chunks.length === 0) return null;
+    const buffers: Uint8Array[] = [];
+    let totalLen = 0;
+    for (const chunk of chunks) {
+      const view =
+        (await fetchChunkWithClient(chunk, 'tw-ob')) ||
+        (await fetchChunkWithClient(chunk, 'gtx'));
+      if (!view) return null;
+      buffers.push(view);
+      totalLen += view.byteLength;
+    }
+    const merged = new Uint8Array(totalLen);
+    let offset = 0;
+    for (const b of buffers) {
+      merged.set(b, offset);
+      offset += b.byteLength;
+    }
+    return {
+      audioBase64: arrayBufferToBase64(merged.buffer),
+      mimeType: 'audio/mpeg',
+      provider: 'standard',
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function callGeminiInteraction(
+  apiKey: string,
+  body: Record<string, unknown>,
+  timeoutMs = 28000
+): Promise<{ ok: boolean; status: number; data: Record<string, unknown>; error?: string }> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const resp = await fetch(GEMINI_INTERACTIONS_URL, {
+      method: 'POST',
+      signal: controller.signal,
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey,
+      },
+      body: JSON.stringify(body),
+    });
+    const text = await resp.text();
+    let parsed: Record<string, unknown> = {};
+    try {
+      parsed = JSON.parse(text) as Record<string, unknown>;
+    } catch {
+      parsed = {};
+    }
+    if (!resp.ok) {
+      const errMsg =
+        (parsed.error && typeof (parsed.error as Record<string, unknown>).message === 'string'
+          ? ((parsed.error as Record<string, unknown>).message as string)
+          : text.slice(0, 240)) || `Gemini API error (${resp.status})`;
+      return { ok: false, status: resp.status, data: parsed, error: errMsg };
+    }
+    return { ok: true, status: resp.status, data: parsed };
+  } catch (err) {
+    return {
+      ok: false,
+      status: 504,
+      data: {},
+      error: err instanceof Error ? err.message : 'Upstream timeout',
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function callGeminiWithFailover(
+  keys: ParsedKeyEntry[],
+  buildBody: (model: string, generationConfig?: Record<string, unknown>) => Record<string, unknown>,
+  timeoutMs = 30000,
+  task: TaskKind = 'teach'
+): Promise<{ ok: boolean; status: number; data: Record<string, unknown>; error?: string; model?: string }> {
+  const now = Date.now();
+  const cursor = keyRotationCursor;
+  if (keys.length > 0) {
+    keyRotationCursor = (keyRotationCursor + 1) % keys.length;
+  }
+  const tiers = getModelTiersForTask(task);
+
+  let lastRes: { ok: boolean; status: number; data: Record<string, unknown>; error?: string; model?: string } = {
+    ok: false,
+    status: 503,
+    data: {},
+    error: 'No Gemini API keys available.',
+  };
+
+  let attemptedAny = false;
+  let totalAttempts = 0;
+  const maxTotalAttempts = 18;
+  const maxPerTier = 8;
+
+  for (const tier of tiers) {
+    if (totalAttempts >= maxTotalAttempts) break;
+    const readyEntries = orderKeysForTier(
+      keys,
+      tier.model,
+      cursor,
+      (entry) => (keyModelCooldownUntil.get(`${entry.key}::${tier.model}`) || 0) <= now
+    );
+    if (readyEntries.length === 0) continue;
+
+    let tierAttempts = 0;
+    for (const entry of readyEntries) {
+      if (tierAttempts >= maxPerTier || totalAttempts >= maxTotalAttempts) break;
+      attemptedAny = true;
+      tierAttempts++;
+      totalAttempts++;
+      const genConfig = tier.thinkingLevel ? { thinking_level: tier.thinkingLevel } : undefined;
+      const res = await callGeminiInteraction(entry.key, buildBody(tier.model, genConfig), timeoutMs);
+      if (res.ok && extractInteractionText(res.data)) {
+        return { ...res, model: tier.model };
+      }
+      lastRes = res;
+      const errText = res.error || (res.ok ? 'Empty output' : '');
+      const classified = classifyGeminiFailure(res.status, errText);
+      if (!classified.retryable) {
+        return res;
+      }
+      if (classified.kind === 'auth_invalid') {
+        for (const t of tiers) {
+          keyModelCooldownUntil.set(`${entry.key}::${t.model}`, Date.now() + classified.cooldownMs);
+        }
+      } else {
+        keyModelCooldownUntil.set(`${entry.key}::${tier.model}`, Date.now() + classified.cooldownMs);
+      }
+    }
+  }
+
+  if (!attemptedAny && keys.length > 0) {
+    const fallbackTier = tiers[0];
+    const genConfig = fallbackTier.thinkingLevel ? { thinking_level: fallbackTier.thinkingLevel } : undefined;
+    return callGeminiInteraction(keys[cursor % keys.length].key, buildBody(fallbackTier.model, genConfig), timeoutMs);
+  }
+  return lastRes;
+}
+
+const TUTOR_RESPONSE_SCHEMA = {
+  type: 'object',
+  properties: {
+    title: { type: 'string' },
+    reply: { type: 'string' },
+    switchView: { type: 'string' },
+    boardCommands: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          type: { type: 'string' },
+          id: { type: 'string' },
+          text: { type: 'string' },
+          subtext: { type: 'string' },
+          color: { type: 'string' },
+          fromId: { type: 'string' },
+          toId: { type: 'string' },
+        },
+        required: ['type', 'id'],
+      },
+    },
+    noteTitle: { type: 'string' },
+    noteBullets: { type: 'array', items: { type: 'string' } },
+    formulas: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { expression: { type: 'string' }, meaning: { type: 'string' } },
+        required: ['expression', 'meaning'],
+      },
+    },
+    flashcards: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { front: { type: 'string' }, back: { type: 'string' } },
+        required: ['front', 'back'],
+      },
+    },
+  },
+  required: ['title', 'reply', 'boardCommands', 'noteBullets', 'formulas', 'flashcards'],
+};
+
+const SCENE_3D_OBJECT_SCHEMA = {
+  type: 'object',
+  properties: {
+    id: { type: 'string' },
+    label: { type: 'string' },
+    shape: {
+      type: 'string',
+      description:
+        'earth | sun | satellite | rocket | station | orbit_ring | leaf | atom | sphere | box | cylinder | cone | torus | capsule | octahedron | cloud | ring | wave',
+    },
+    color: { type: 'string' },
+    position: { type: 'array', items: { type: 'number' } },
+    scale: { type: 'array', items: { type: 'number' } },
+    rotation: { type: 'array', items: { type: 'number' } },
+    animation: { type: 'string' },
+    animSpeed: { type: 'number' },
+    emissive: { type: 'boolean' },
+    opacity: { type: 'number' },
+  },
+  required: ['id', 'label', 'shape', 'color', 'position', 'scale', 'animation'],
+};
+
+const VIDEO_LESSON_SCHEMA = {
+  type: 'object',
+  properties: {
+    title: { type: 'string' },
+    summary: { type: 'string' },
+    scenes: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          id: { type: 'string' },
+          title: { type: 'string' },
+          narration: { type: 'string' },
+          durationSec: { type: 'number' },
+          backdropColor: { type: 'string' },
+          cameraAngle: { type: 'string' },
+          equation: { type: 'string' },
+          keyPoints: { type: 'array', items: { type: 'string' } },
+          objects: { type: 'array', items: SCENE_3D_OBJECT_SCHEMA },
+          flows: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                id: { type: 'string' },
+                fromId: { type: 'string' },
+                toId: { type: 'string' },
+                color: { type: 'string' },
+                particleCount: { type: 'number' },
+                speed: { type: 'number' },
+                arcHeight: { type: 'number' },
+              },
+              required: ['id', 'fromId', 'toId', 'color'],
+            },
+          },
+        },
+        required: ['id', 'title', 'narration', 'durationSec', 'backdropColor', 'cameraAngle', 'keyPoints', 'objects', 'flows'],
+      },
+    },
+    noteBullets: { type: 'array', items: { type: 'string' } },
+    formulas: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { expression: { type: 'string' }, meaning: { type: 'string' } },
+        required: ['expression', 'meaning'],
+      },
+    },
+    flashcards: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { front: { type: 'string' }, back: { type: 'string' } },
+        required: ['front', 'back'],
+      },
+    },
+  },
+  required: ['title', 'summary', 'scenes', 'noteBullets', 'formulas', 'flashcards'],
+};
+
+const LIVE_SKETCH_SCHEMA = {
+  type: 'object',
+  properties: {
+    title: { type: 'string' },
+    subjectTag: { type: 'string' },
+    summary: { type: 'string' },
+    steps: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          id: { type: 'string' },
+          stepTitle: { type: 'string' },
+          captionBeats: { type: 'array', items: { type: 'string' } },
+          noteText: { type: 'string' },
+          keyConcept: { type: 'string' },
+          detailText: { type: 'string' },
+          exampleText: { type: 'string' },
+          formula: { type: 'string' },
+          teacherTip: { type: 'string' },
+          clearPrevious: { type: 'boolean' },
+          strokes: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                id: { type: 'string' },
+                kind: { type: 'string' },
+                color: { type: 'string' },
+                fill: { type: 'string' },
+                dashed: { type: 'boolean' },
+                flow: { type: 'boolean' },
+                strokeWidth: { type: 'number' },
+                x1: { type: 'number' },
+                y1: { type: 'number' },
+                x2: { type: 'number' },
+                y2: { type: 'number' },
+                cx: { type: 'number' },
+                cy: { type: 'number' },
+                x: { type: 'number' },
+                y: { type: 'number' },
+                width: { type: 'number' },
+                height: { type: 'number' },
+                rx: { type: 'number' },
+                r: { type: 'number' },
+                ry: { type: 'number' },
+                points: { type: 'array', items: { type: 'array', items: { type: 'number' } } },
+                d: { type: 'string' },
+                text: { type: 'string' },
+                fontSize: { type: 'number' },
+                align: { type: 'string' },
+              },
+              required: ['id', 'kind', 'color'],
+            },
+          },
+        },
+        required: ['id', 'stepTitle', 'captionBeats', 'strokes'],
+      },
+    },
+    noteBullets: { type: 'array', items: { type: 'string' } },
+    formulas: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { expression: { type: 'string' }, meaning: { type: 'string' } },
+        required: ['expression', 'meaning'],
+      },
+    },
+    flashcards: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { front: { type: 'string' }, back: { type: 'string' } },
+        required: ['front', 'back'],
+      },
+    },
+  },
+  required: ['title', 'subjectTag', 'summary', 'steps', 'noteBullets', 'formulas', 'flashcards'],
+};
+
+export async function onRequest(context: PagesContext): Promise<Response> {
+  const { request, env } = context;
+  const url = new URL(request.url);
+  const subPath = url.pathname.replace(/^\/api\/?/, '');
+  const apiKeys = getApiKeyPool(env);
+  const hasApiKey = apiKeys.length > 0;
+
+  if (request.method === 'GET' && subPath === 'health') {
+    return jsonResponse({
+      ok: true,
+      hasApiKey,
+      keyPoolSize: apiKeys.length,
+      modelPool: getModelTiersForTask('sketch').map((t) => t.model),
+      runtime: 'cloudflare-pages',
+    });
+  }
+
+  if (request.method === 'GET' && subPath === 'quota') {
+    const now = Date.now();
+    const utcNow = new Date(now);
+    const dailyResetAt = Date.UTC(
+      utcNow.getUTCFullYear(),
+      utcNow.getUTCMonth(),
+      utcNow.getUTCDate() + 1,
+      0,
+      0,
+      0,
+      0
+    );
+    const ttsUntil = getAllTtsBlockedUntil(apiKeys);
+    return jsonResponse({
+      dailyLimit: null,
+      used: 0,
+      remaining: 999999,
+      dateKey: utcNow.toISOString().slice(0, 10),
+      dailyResetAt,
+      aiBurstUsed: 0,
+      aiBurstLimit: 24,
+      aiBurstRemaining: 24,
+      aiResetAt: null,
+      aiRetryAfterSec: 0,
+      ttsBurstUsed: 0,
+      ttsBurstLimit: 60,
+      ttsBurstRemaining: 60,
+      ttsResetAt: null,
+      geminiTtsLimitedUntil: ttsUntil > now ? ttsUntil : null,
+      serverNow: now,
+    });
+  }
+
+  if (request.method !== 'POST') {
+    return jsonResponse({ error: 'Not found' }, 404);
+  }
+
+  let body: Record<string, unknown> = {};
+  try {
+    body = (await request.json()) as Record<string, unknown>;
+  } catch {
+    return jsonResponse({ error: 'Invalid JSON body' }, 400);
+  }
+
+  if (subPath === 'teach') {
+    const cleanPrompt = typeof body.prompt === 'string' ? body.prompt.trim().slice(0, 2000) : '';
+    const language = body.language === 'bn' ? 'bn' : 'en';
+    if (!cleanPrompt) return jsonResponse({ error: 'Please provide a question or topic.' }, 400);
+    if (isUnsafeEducationalPrompt(cleanPrompt)) {
+      return jsonResponse(
+        {
+          error:
+            language === 'bn'
+              ? 'RESTART AI শুধুমাত্র পড়াশোনা ও শিক্ষামূলক প্রশ্নের জন্য তৈরি।'
+              : 'RESTART AI is strictly for educational learning.',
+        },
+        400
+      );
+    }
+    if (!hasApiKey) {
+      return jsonResponse(
+        {
+          error:
+            language === 'bn'
+              ? 'Cloudflare Pages-এ GEMINI_API_KEY সেট করা নেই।'
+              : 'GEMINI_API_KEY is not configured in Cloudflare Pages secrets.',
+        },
+        503
+      );
+    }
+
+    const langLabel = language === 'bn' ? 'Bengali (বাংলা)' : 'English';
+    const contextSnippet =
+      typeof body.studyContext === 'string' && body.studyContext.trim()
+        ? `\n\nStudent Study Material Context:\n${body.studyContext.trim().slice(0, 4000)}`
+        : '';
+    const systemInstruction = [
+      `You are RESTART AI, a warm, crystal-clear interactive 2D whiteboard teacher.`,
+      `Respond strictly in ${langLabel} for all text fields. Keep formulas symbolic.`,
+      `Include 1 heading, 3 connected nodes (n1, n2, n3) with arrows (n1->n2, n2->n3), note bullets, formulas, and flashcards.`,
+    ].join(' ');
+
+    const imagePayload = sanitizeBase64Image(body.boardImage);
+    const inputContent = imagePayload
+      ? [
+          { type: 'image', mime_type: imagePayload.mimeType, data: imagePayload.data },
+          { type: 'text', text: `${cleanPrompt}${contextSnippet}` },
+        ]
+      : `${cleanPrompt}${contextSnippet}`;
+
+    const res = await callGeminiWithFailover(
+      apiKeys,
+      (model, generationConfig) => ({
+        model,
+        input: inputContent,
+        system_instruction: systemInstruction,
+        ...(generationConfig ? { generation_config: generationConfig } : {}),
+        store: false,
+        response_format: { type: 'text', mime_type: 'application/json', schema: TUTOR_RESPONSE_SCHEMA },
+      }),
+      30000,
+      'teach'
+    );
+
+    if (!res.ok) return jsonResponse({ error: res.error }, res.status === 429 ? 429 : 500);
+    const rawText = extractInteractionText(res.data);
+    if (!rawText) return jsonResponse({ error: 'Empty tutor response.' }, 502);
+
+    const parsed = JSON.parse(rawText) as Record<string, unknown>;
+    return jsonResponse({
+      title: typeof parsed.title === 'string' ? parsed.title : cleanPrompt.slice(0, 60),
+      reply: typeof parsed.reply === 'string' ? parsed.reply : '',
+      switchView: VALID_VIEWS.has(String(parsed.switchView)) ? parsed.switchView : undefined,
+      boardCommands: Array.isArray(parsed.boardCommands) ? parsed.boardCommands.slice(0, 14) : [],
+      noteTitle: typeof parsed.noteTitle === 'string' ? parsed.noteTitle : parsed.title,
+      noteBullets: Array.isArray(parsed.noteBullets)
+        ? parsed.noteBullets.filter((b) => typeof b === 'string').slice(0, 8)
+        : [],
+      formulas: Array.isArray(parsed.formulas) ? parsed.formulas.slice(0, 5) : [],
+      flashcards: Array.isArray(parsed.flashcards) ? parsed.flashcards.slice(0, 5) : [],
+    });
+  }
+
+  if (subPath === 'generate-lesson-video') {
+    const cleanPrompt = typeof body.prompt === 'string' ? body.prompt.trim().slice(0, 1500) : '';
+    const language = body.language === 'bn' ? 'bn' : 'en';
+    if (!cleanPrompt) return jsonResponse({ error: 'Please enter a question.' }, 400);
+    const hasContext = typeof body.studyContext === 'string' && body.studyContext.trim().length > 0;
+    const cacheKey = normalizeServerCacheKey(language, cleanPrompt);
+    if (!hasContext && videoCache.has(cacheKey)) {
+      return jsonResponse({ ...videoCache.get(cacheKey)!, cached: true });
+    }
+    if (!hasApiKey) {
+      return jsonResponse(
+        { error: language === 'bn' ? 'GEMINI_API_KEY সেট করা নেই।' : 'GEMINI_API_KEY is not configured.' },
+        503
+      );
+    }
+
+    const langLabel = language === 'bn' ? 'Bengali (বাংলা)' : 'English';
+    const systemInstruction = [
+      `You are RESTART AI, an elite 3D educational video director.`,
+      `Create a 4-scene animated 3D lesson in ${langLabel}.`,
+      `Prefer realistic composite shapes (earth, sun, satellite, rocket, station, orbit_ring, leaf, atom) and sleek dark space backdrops (#090D16).`,
+    ].join(' ');
+
+    const res = await callGeminiWithFailover(
+      apiKeys,
+      (model, generationConfig) => ({
+        model,
+        input: `Create a 4-scene animated 3D video lesson answering: "${cleanPrompt}"`,
+        system_instruction: systemInstruction,
+        ...(generationConfig ? { generation_config: generationConfig } : {}),
+        store: false,
+        response_format: { type: 'text', mime_type: 'application/json', schema: VIDEO_LESSON_SCHEMA },
+      }),
+      30000,
+      'video'
+    );
+
+    if (!res.ok) return jsonResponse({ error: res.error }, res.status === 429 ? 429 : 500);
+    const rawText = extractInteractionText(res.data);
+    if (!rawText) return jsonResponse({ error: 'Empty video blueprint.' }, 502);
+    const parsed = JSON.parse(rawText) as Record<string, unknown>;
+    if (!hasContext) lruSet(videoCache, cacheKey, parsed, 40);
+    return jsonResponse(parsed);
+  }
+
+  if (subPath === 'generate-live-sketch') {
+    const cleanPrompt = typeof body.prompt === 'string' ? body.prompt.trim().slice(0, 1500) : '';
+    const language = body.language === 'bn' ? 'bn' : 'en';
+    if (!cleanPrompt) return jsonResponse({ error: 'Please ask a question to sketch.' }, 400);
+    if (isUnsafeEducationalPrompt(cleanPrompt)) {
+      return jsonResponse(
+        {
+          error:
+            language === 'bn'
+              ? 'RESTART AI শুধুমাত্র শিক্ষামূলক বিষয়ের জন্য। অনুগ্রহ করে পড়াশোনা বিষয়ক প্রশ্ন লিখুন।'
+              : 'RESTART AI only supports educational topics. Please ask a study question.',
+        },
+        400
+      );
+    }
+    const hasContext = typeof body.studyContext === 'string' && body.studyContext.trim().length > 0;
+    const cacheKey = normalizeServerCacheKey(language, cleanPrompt);
+    if (!hasContext && sketchCache.has(cacheKey)) {
+      return jsonResponse({ ...sketchCache.get(cacheKey)!, cached: true });
+    }
+    if (!hasApiKey) {
+      return jsonResponse(
+        { error: language === 'bn' ? 'GEMINI_API_KEY সেট করা নেই।' : 'GEMINI_API_KEY is not configured.' },
+        503
+      );
+    }
+
+    const langLabel = language === 'bn' ? 'Bengali (বাংলা)' : 'English';
+    const contextText = hasContext ? `\n\nStudent notes/context:\n${String(body.studyContext).trim().slice(0, 3500)}` : '';
+    const systemInstruction = [
+      `You are RESTART AI — a beloved, crystal-clear Bangladeshi master classroom teacher.`,
+      `Respond STRICTLY in ${langLabel} for all text. Keep math formulas symbolic.`,
+      `Textbook-quality 2D whiteboard layout (spacious 900x580, NO 3D): LEFT margin labels (x:24..210, align:'right'), CENTER rich layered illustration (x:265..635, y:65..495), RIGHT margin labels (x:690..876, align:'left'). Every leader arrow (left x1:220, right x1:680) MUST have its matching-color label at the exact tail y=arrow.y1 (x:206 align:'right' or x:694 align:'left'), and motion arrows must have their label directly adjacent above/below—NEVER over center shapes! Max 2 labels per step, spaced >=52px vertically. Horizontal orbits (r > ry). Set clearPrevious: true in step 4 or 5 if cumulative labels exceed 6.`,
+      `Include 5 sequential teacher steps with captionBeats, keyConcept, detailText, exampleText, teacherTip, formula, and strokes.`,
+    ].join(' ');
+
+    const res = await callGeminiWithFailover(
+      apiKeys,
+      (model, generationConfig) => ({
+        model,
+        input: `Teach and draw a clean, rich, textbook-quality step-by-step 2D whiteboard lesson answering:\n"${cleanPrompt}"${contextText}`,
+        system_instruction: systemInstruction,
+        ...(generationConfig ? { generation_config: generationConfig } : {}),
+        store: false,
+        response_format: { type: 'text', mime_type: 'application/json', schema: LIVE_SKETCH_SCHEMA },
+      }),
+      32000,
+      'sketch'
+    );
+
+    if (!res.ok) return jsonResponse({ error: res.error }, res.status === 429 ? 429 : 500);
+    const rawText = extractInteractionText(res.data);
+    if (!rawText) return jsonResponse({ error: 'Empty whiteboard sketch returned.' }, 502);
+    const parsed = JSON.parse(rawText) as Record<string, unknown>;
+    if (!hasContext) lruSet(sketchCache, cacheKey, parsed, 80);
+    return jsonResponse(parsed);
+  }
+
+  if (subPath === 'tts-speech') {
+    const cleanText = typeof body.text === 'string' ? body.text.trim().slice(0, 600) : '';
+    if (!cleanText) return jsonResponse({ error: 'Text is required.' }, 400);
+    const langKey: 'bn' | 'en' = body.language === 'bn' ? 'bn' : 'en';
+    const langCode = langKey === 'bn' ? 'bn-BD' : 'en-US';
+    const allowedVoices = new Set(['Kore', 'Puck', 'Charon', 'Zephyr', 'Fenrir']);
+    const safeVoice = typeof body.voice === 'string' && allowedVoices.has(body.voice) ? body.voice : 'Kore';
+    const forceStandard = body.preferStandard === true;
+    const cacheKey = `${forceStandard ? 'std' : 'hd'}:${langCode}:${safeVoice}:${cleanText}`;
+
+    const cached = ttsCache.get(cacheKey);
+    if (cached) {
+      return jsonResponse({
+        ...cached,
+        voice: safeVoice,
+        geminiQuotaLimited: Date.now() < getAllTtsBlockedUntil(apiKeys),
+        cached: true,
+      });
+    }
+
+    const availableTtsKeys = orderKeysForTier(
+      apiKeys,
+      'gemini-3.8-flash-lite-tts',
+      keyRotationCursor,
+      (entry) => (ttsBlockedPerKey.get(entry.key) || 0) <= Date.now()
+    ).slice(0, 6);
+    if (!forceStandard && availableTtsKeys.length > 0) {
+      const styleMap: Record<string, { bn: string; en: string }> = {
+        Kore: {
+          bn: 'Warm, fluent, conversational Bangladeshi female classroom teacher speaking smooth connected standard Bengali without robotic pauses, flowing naturally from phrase to phrase',
+          en: 'Warm, fluent, conversational female classroom teacher speaking smoothly with natural connected phrasing',
+        },
+        Zephyr: {
+          bn: 'Bright, fluent, articulate female educator speaking smooth continuous standard Bengali with natural intonation and lively flow',
+          en: 'Bright, fluent, engaging female educator speaking smoothly with lively connected intonation',
+        },
+        Puck: {
+          bn: 'Friendly, fluent Bangladeshi male tutor speaking effortless continuous standard Bengali naturally like a live classroom mentor',
+          en: 'Friendly, fluent male tutor speaking effortlessly in smooth connected sentences',
+        },
+        Charon: {
+          bn: 'Calm, fluent, reassuring professor speaking smooth steady connected standard Bengali without awkward breaks',
+          en: 'Calm, fluent, reassuring professor explaining smoothly in well-paced connected sentences',
+        },
+        Fenrir: {
+          bn: 'Confident, fluent, expressive Bangladeshi male teacher speaking smooth connected standard Bengali with clear natural flow',
+          en: 'Confident, fluent, expressive male teacher explaining smoothly in clear connected speech',
+        },
+      };
+      const stylePrompt = styleMap[safeVoice]?.[langKey] ?? styleMap.Kore[langKey];
+      for (const ttsEntry of availableTtsKeys) {
+        const gemRes = await callGeminiInteraction(
+          ttsEntry.key,
+          {
+            model: 'gemini-3.8-flash-lite-tts',
+            input: [{ type: 'text', text: cleanText, annotations: [{ type: 'speech_metadata', style: stylePrompt }] }],
+            response_format: { type: 'audio' },
+            generation_config: { speech_config: [{ language: langCode, voice: safeVoice }] },
+            store: false,
+          },
+          9500
+        );
+        if (gemRes.ok) {
+          const audio = extractInteractionAudio(gemRes.data);
+          if (audio) {
+            const item = { audioBase64: audio.data, mimeType: audio.mimeType, provider: 'gemini' as const };
+            lruSet(ttsCache, cacheKey, item, 160);
+            return jsonResponse({ ...item, voice: safeVoice, geminiQuotaLimited: false });
+          }
+        } else {
+          const errMsg = gemRes.error || '';
+          const classified = classifyGeminiFailure(gemRes.status, errMsg);
+          if (classified.kind === 'auth_invalid') {
+            ttsBlockedPerKey.set(ttsEntry.key, Date.now() + classified.cooldownMs);
+          } else if (classified.kind === 'quota_daily' || /limit:\s*10/i.test(errMsg)) {
+            ttsBlockedPerKey.set(ttsEntry.key, Date.now() + 30 * 60 * 1000);
+          } else if (classified.kind === 'quota_burst') {
+            ttsBlockedPerKey.set(ttsEntry.key, Date.now() + 3 * 60 * 1000);
+          } else {
+            break;
+          }
+        }
+      }
+    }
+
+    const fallback = await fetchStandardTtsMp3(cleanText, langKey);
+    if (fallback) {
+      lruSet(ttsCache, cacheKey, fallback, 160);
+      return jsonResponse({
+        ...fallback,
+        voice: safeVoice,
+        geminiQuotaLimited: Date.now() < getAllTtsBlockedUntil(apiKeys),
+      });
+    }
+
+    return jsonResponse({
+      audioBase64: null,
+      mimeType: null,
+      provider: 'none',
+      voice: safeVoice,
+      geminiQuotaLimited: Date.now() < getAllTtsBlockedUntil(apiKeys),
+    });
+  }
+
+  return jsonResponse({ error: 'Unknown API endpoint' }, 404);
+}

@@ -1,0 +1,10 @@
+{
+  "name": "Remix Protiva Studio",
+  "description": "An interactive bilingual (Bengali \u0026 English) AI study assistant featuring step-by-step 3D model visualization, a live drawing whiteboard, voice commands, auto-generated notes, flashcards, and quizzes.",
+  "requestFramePermissions": [
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

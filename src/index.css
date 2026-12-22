@@ -1,0 +1,186 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Plus Jakarta Sans", "Hind Siliguri", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", "Hind Siliguri", ui-sans-serif, system-ui, sans-serif;
+  --font-bn: "Hind Siliguri", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+/* RESTART AI Design Tokens — synced with https://r27ai.pages.dev/ */
+:root {
+  --paper-bg: #f7f3ea;
+  --paper-rule: rgba(120, 108, 90, 0.14);
+  --grid-line: rgba(120, 108, 90, 0.12);
+  --grid-major: rgba(120, 108, 90, 0.22);
+  --surface: #ffffff;
+  --surface-muted: #f2ece0;
+  --surface-subtle: #faf7f0;
+  --ink: #1c1917;
+  --ink-muted: #57534e;
+  --ink-faint: #78716c;
+  --border-hairline: rgba(28, 25, 23, 0.11);
+  --border-strong: rgba(28, 25, 23, 0.2);
+  --crimson: #b91c1c;
+  --crimson-hover: #991b1b;
+  --crimson-soft: #fef2f2;
+  --crimson-border: rgba(185, 28, 28, 0.28);
+  --sage: #15803d;
+  --sage-soft: #dcfce7;
+  --sage-badge-bg: #d1fae5;
+  --sage-badge-ink: #065f46;
+  --caption-bg: #f5ebd6;
+  --caption-border: rgba(180, 134, 37, 0.35);
+  --caption-ink: #1c1917;
+  --board-bg: #fdfbf6;
+}
+
+.dark {
+  --paper-bg: #121110;
+  --paper-rule: rgba(255, 248, 235, 0.055);
+  --grid-line: rgba(255, 248, 235, 0.05);
+  --grid-major: rgba(255, 248, 235, 0.1);
+  --surface: #1b1917;
+  --surface-muted: #24211e;
+  --surface-subtle: #1f1c1a;
+  --ink: #f5f2eb;
+  --ink-muted: #a8a29e;
+  --ink-faint: #878079;
+  --border-hairline: rgba(255, 248, 235, 0.11);
+  --border-strong: rgba(255, 248, 235, 0.2);
+  --crimson: #dc2626;
+  --crimson-hover: #ef4444;
+  --crimson-soft: rgba(220, 38, 38, 0.16);
+  --crimson-border: rgba(220, 38, 38, 0.42);
+  --sage: #4ade80;
+  --sage-soft: rgba(21, 128, 61, 0.2);
+  --sage-badge-bg: rgba(16, 185, 129, 0.18);
+  --sage-badge-ink: #6ee7b7;
+  --caption-bg: #24201b;
+  --caption-border: rgba(255, 248, 235, 0.12);
+  --caption-ink: #f5f2eb;
+  --board-bg: #161412;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--paper-bg);
+    color: var(--ink);
+    font-family: "Plus Jakarta Sans", "Hind Siliguri", system-ui, -apple-system, sans-serif;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button,
+  [role="button"] {
+    cursor: pointer;
+  }
+}
+
+/* Signature horizontal ruled notebook paper background */
+.notebook-backdrop,
+.notebook-paper {
+  background-color: var(--paper-bg);
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent 39px,
+    var(--paper-rule) 39px,
+    var(--paper-rule) 40px
+  );
+  background-attachment: local;
+}
+
+/* Fine dual-line drafting grid matching r27ai whiteboard */
+.whiteboard-grid,
+.academic-grid {
+  background-color: var(--board-bg);
+  background-image:
+    linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px),
+    linear-gradient(to right, var(--grid-major) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-major) 1px, transparent 1px);
+  background-size: 20px 20px, 20px 20px, 100px 100px, 100px 100px;
+}
+
+/* Subtle compatibility class if still referenced */
+.restart-brackets {
+  position: relative;
+}
+
+/* Range slider synced with theme tokens */
+input[type="range"].studio-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type="range"].studio-slider::-webkit-slider-runnable-track {
+  height: 5px;
+  border-radius: 999px;
+  background: var(--border-strong);
+}
+
+input[type="range"].studio-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--crimson);
+  border: 2px solid var(--surface);
+  margin-top: -4.5px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+}
+
+input[type="range"].studio-slider::-moz-range-track {
+  height: 5px;
+  border-radius: 999px;
+  background: var(--border-strong);
+}
+
+input[type="range"].studio-slider::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--crimson);
+  border: 2px solid var(--surface);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+}
+
+/* Theme-aware slim scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--surface-muted);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+}
+
+@keyframes micPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(185, 28, 28, 0.45);
+  }
+  50% {
+    box-shadow: 0 0 0 8px rgba(185, 28, 28, 0);
+  }
+}
+
+.mic-pulse {
+  animation: micPulse 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mic-pulse {
+    animation: none;
+  }
+}

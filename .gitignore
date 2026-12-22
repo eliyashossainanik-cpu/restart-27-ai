@@ -1,0 +1,27 @@
+# Dependencies & Build Outputs
+node_modules/
+build/
+dist/
+dev-dist/
+coverage/
+.wrangler/
+
+# Environment Variables & Local Secrets (keep .env.example public)
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+
+# Key Exports, Certificates & Private Credentials
+*.csv
+*.pem
+*.key
+*service-account*.json
+*firebase-adminsdk*.json
+
+# Tooling, Browser Captures & OS Files
+.playwright-cli/
+.aistudio/
+.DS_Store
+*.log
