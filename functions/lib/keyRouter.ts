@@ -150,8 +150,11 @@ export function parseApiKeyPool(rawValues: (string | undefined)[], maxKeys = 200
         continue;
       }
 
-      // Fallback: plain list of keys separated by commas, semicolons, or whitespace
-      for (const part of line.split(/[\s,;]+/)) {
+      // Fallback: plain list of keys separated by commas, semicolons, whitespace, or JSON/ENV wrappers
+      const normalizedLine = line
+        .replace(/^export\s+/i, '')
+        .replace(/^[A-Z0-9_]*KEY[A-Z0-9_]*\s*=\s*/i, '');
+      for (const part of normalizedLine.split(/[\s,;[\]]+/)) {
         const cleaned = part.trim().replace(/^["']|["']$/g, '');
         if (looksLikeApiKey(cleaned)) {
           upsert({ key: cleaned });

@@ -40,6 +40,11 @@ test('parseApiKeyPool handles plain comma-separated keys and rejects placeholder
   const manyKeys = Array.from({ length: 150 }, (_, i) => `AQ.DummyTestPoolKey_${String(i).padStart(4, '0')}_XYZ123`).join(',');
   const parsedMany = parseApiKeyPool([manyKeys]);
   assert.equal(parsedMany.length, 150);
+
+  const wrapped = parseApiKeyPool([
+    'GEMINI_API_KEYS="AQ.DummyTestToken00000000000000000000000007,AQ.DummyTestToken00000000000000000000000008"',
+  ]);
+  assert.equal(wrapped.length, 2);
 });
 
 test('getModelTiersForTask picks deeper reasoning for whiteboard sketches and faster low thinking for video/teach', () => {

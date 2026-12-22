@@ -20,6 +20,7 @@ import {
   type ParsedKeyEntry,
   type TaskKind,
 } from '../lib/keyRouter.ts';
+import { createRuntimeTelemetry, extractTokenUsage } from '../lib/telemetry.ts';
 
 interface Env {
   GEMINI_API_KEY?: string;
@@ -43,7 +44,18 @@ const videoCache = new Map<string, Record<string, unknown>>();
 const ttsCache = new Map<string, { audioBase64: string; mimeType: string; provider: 'gemini' | 'standard' }>();
 const keyModelCooldownUntil = new Map<string, number>();
 const ttsBlockedPerKey = new Map<string, number>();
+const telemetry = createRuntimeTelemetry();
 let keyRotationCursor = 0;
+
+function getEnvKeyNames(env: Env): string[] {
+  const names: string[] = [];
+  for (const key of Object.keys(env)) {
+    if (/^GEMINI_API_KEYS?(?:_\d+)?$/i.test(key) && typeof env[key] === 'string' && env[key]!.trim().length > 0) {
+      names.push(key);
+    }
+  }
+  return names.sort();
+}
 
 function getApiKeyPool(env: Env): ParsedKeyEntry[] {
   const rawValues: (string | undefined)[] = [env.GEMINI_API_KEY, env.GEMINI_API_KEYS];
@@ -52,6 +64,12 @@ function getApiKeyPool(env: Env): ParsedKeyEntry[] {
   }
   for (let i = 2; i <= 50; i++) {
     rawValues.push(env[`GEMINI_API_KEY_${i}`]);
+  }
+  for (const name of getEnvKeyNames(env)) {
+    const v = env[name];
+    if (v && !rawValues.includes(v)) {
+      rawValues.push(v);
+    }
   }
   return parseApiKeyPool(rawValues, 2000);
 }
@@ -310,7 +328,8 @@ async function callGeminiWithFailover(
   keys: ParsedKeyEntry[],
   buildBody: (model: string, generationConfig?: Record<string, unknown>) => Record<string, unknown>,
   timeoutMs = 30000,
-  task: TaskKind = 'teach'
+  task: TaskKind = 'teach',
+  endpoint = '/api/teach'
 ): Promise<{ ok: boolean; status: number; data: Record<string, unknown>; error?: string; model?: string }> {
   const now = Date.now();
   const cursor = keyRotationCursor;
@@ -348,8 +367,18 @@ async function callGeminiWithFailover(
       tierAttempts++;
       totalAttempts++;
       const genConfig = tier.thinkingLevel ? { thinking_level: tier.thinkingLevel } : undefined;
+      const callStart = Date.now();
       const res = await callGeminiInteraction(entry.key, buildBody(tier.model, genConfig), timeoutMs);
-      if (res.ok && extractInteractionText(res.data)) {
+      const latencyMs = Date.now() - callStart;
+      const hasOutput = res.ok && Boolean(extractInteractionText(res.data));
+      telemetry.recordModelCall({
+        model: tier.model,
+        endpoint,
+        ok: hasOutput,
+        latencyMs,
+        usage: extractTokenUsage(res.data),
+      });
+      if (hasOutput) {
         return { ...res, model: tier.model };
       }
       lastRes = res;
@@ -371,7 +400,16 @@ async function callGeminiWithFailover(
   if (!attemptedAny && keys.length > 0) {
     const fallbackTier = tiers[0];
     const genConfig = fallbackTier.thinkingLevel ? { thinking_level: fallbackTier.thinkingLevel } : undefined;
-    return callGeminiInteraction(keys[cursor % keys.length].key, buildBody(fallbackTier.model, genConfig), timeoutMs);
+    const callStart = Date.now();
+    const res = await callGeminiInteraction(keys[cursor % keys.length].key, buildBody(fallbackTier.model, genConfig), timeoutMs);
+    telemetry.recordModelCall({
+      model: fallbackTier.model,
+      endpoint,
+      ok: res.ok && Boolean(extractInteractionText(res.data)),
+      latencyMs: Date.now() - callStart,
+      usage: extractTokenUsage(res.data),
+    });
+    return res;
   }
   return lastRes;
 }
@@ -589,13 +627,27 @@ export async function onRequest(context: PagesContext): Promise<Response> {
   const apiKeys = getApiKeyPool(env);
   const hasApiKey = apiKeys.length > 0;
 
+  const envKeyNames = getEnvKeyNames(env);
+
   if (request.method === 'GET' && subPath === 'health') {
+    const now = Date.now();
+    const snap = telemetry.getSnapshot({
+      totalKeys: apiKeys.length,
+      countReadyKeysForModel: (model) => {
+        if (model === 'gemini-3.8-flash-lite-tts') {
+          return apiKeys.filter((e) => (ttsBlockedPerKey.get(e.key) || 0) <= now).length;
+        }
+        return apiKeys.filter((e) => (keyModelCooldownUntil.get(`${e.key}::${model}`) || 0) <= now).length;
+      },
+    });
     return jsonResponse({
       ok: true,
       hasApiKey,
       keyPoolSize: apiKeys.length,
+      envKeyNames,
       modelPool: getModelTiersForTask('sketch').map((t) => t.model),
       runtime: 'cloudflare-pages',
+      telemetry: snap,
     });
   }
 
@@ -700,7 +752,8 @@ export async function onRequest(context: PagesContext): Promise<Response> {
         response_format: { type: 'text', mime_type: 'application/json', schema: TUTOR_RESPONSE_SCHEMA },
       }),
       30000,
-      'teach'
+      'teach',
+      '/api/teach'
     );
 
     if (!res.ok) return jsonResponse({ error: res.error }, res.status === 429 ? 429 : 500);
@@ -729,6 +782,7 @@ export async function onRequest(context: PagesContext): Promise<Response> {
     const hasContext = typeof body.studyContext === 'string' && body.studyContext.trim().length > 0;
     const cacheKey = normalizeServerCacheKey(language, cleanPrompt);
     if (!hasContext && videoCache.has(cacheKey)) {
+      telemetry.recordCacheHit('/api/generate-lesson-video', 1);
       return jsonResponse({ ...videoCache.get(cacheKey)!, cached: true });
     }
     if (!hasApiKey) {
@@ -756,7 +810,8 @@ export async function onRequest(context: PagesContext): Promise<Response> {
         response_format: { type: 'text', mime_type: 'application/json', schema: VIDEO_LESSON_SCHEMA },
       }),
       30000,
-      'video'
+      'video',
+      '/api/generate-lesson-video'
     );
 
     if (!res.ok) return jsonResponse({ error: res.error }, res.status === 429 ? 429 : 500);
@@ -785,6 +840,7 @@ export async function onRequest(context: PagesContext): Promise<Response> {
     const hasContext = typeof body.studyContext === 'string' && body.studyContext.trim().length > 0;
     const cacheKey = normalizeServerCacheKey(language, cleanPrompt);
     if (!hasContext && sketchCache.has(cacheKey)) {
+      telemetry.recordCacheHit('/api/generate-live-sketch', 1);
       return jsonResponse({ ...sketchCache.get(cacheKey)!, cached: true });
     }
     if (!hasApiKey) {
@@ -814,7 +870,8 @@ export async function onRequest(context: PagesContext): Promise<Response> {
         response_format: { type: 'text', mime_type: 'application/json', schema: LIVE_SKETCH_SCHEMA },
       }),
       32000,
-      'sketch'
+      'sketch',
+      '/api/generate-live-sketch'
     );
 
     if (!res.ok) return jsonResponse({ error: res.error }, res.status === 429 ? 429 : 500);
@@ -837,6 +894,7 @@ export async function onRequest(context: PagesContext): Promise<Response> {
 
     const cached = ttsCache.get(cacheKey);
     if (cached) {
+      telemetry.recordCacheHit('/api/tts-speech', 1);
       return jsonResponse({
         ...cached,
         voice: safeVoice,
@@ -876,6 +934,7 @@ export async function onRequest(context: PagesContext): Promise<Response> {
       };
       const stylePrompt = styleMap[safeVoice]?.[langKey] ?? styleMap.Kore[langKey];
       for (const ttsEntry of availableTtsKeys) {
+        const ttsStart = Date.now();
         const gemRes = await callGeminiInteraction(
           ttsEntry.key,
           {
@@ -887,30 +946,42 @@ export async function onRequest(context: PagesContext): Promise<Response> {
           },
           9500
         );
-        if (gemRes.ok) {
-          const audio = extractInteractionAudio(gemRes.data);
-          if (audio) {
-            const item = { audioBase64: audio.data, mimeType: audio.mimeType, provider: 'gemini' as const };
-            lruSet(ttsCache, cacheKey, item, 160);
-            return jsonResponse({ ...item, voice: safeVoice, geminiQuotaLimited: false });
-          }
+        const ttsLatency = Date.now() - ttsStart;
+        const audio = gemRes.ok ? extractInteractionAudio(gemRes.data) : null;
+        telemetry.recordModelCall({
+          model: 'gemini-3.8-flash-lite-tts',
+          endpoint: '/api/tts-speech',
+          ok: Boolean(audio),
+          latencyMs: ttsLatency,
+          usage: extractTokenUsage(gemRes.data),
+        });
+        if (audio) {
+          const item = { audioBase64: audio.data, mimeType: audio.mimeType, provider: 'gemini' as const };
+          lruSet(ttsCache, cacheKey, item, 160);
+          return jsonResponse({ ...item, voice: safeVoice, geminiQuotaLimited: false });
+        }
+        const errMsg = gemRes.error || '';
+        const classified = classifyGeminiFailure(gemRes.status, errMsg);
+        if (classified.kind === 'auth_invalid') {
+          ttsBlockedPerKey.set(ttsEntry.key, Date.now() + classified.cooldownMs);
+        } else if (classified.kind === 'quota_daily' || /limit:\s*10/i.test(errMsg)) {
+          ttsBlockedPerKey.set(ttsEntry.key, Date.now() + 30 * 60 * 1000);
+        } else if (classified.kind === 'quota_burst') {
+          ttsBlockedPerKey.set(ttsEntry.key, Date.now() + 3 * 60 * 1000);
         } else {
-          const errMsg = gemRes.error || '';
-          const classified = classifyGeminiFailure(gemRes.status, errMsg);
-          if (classified.kind === 'auth_invalid') {
-            ttsBlockedPerKey.set(ttsEntry.key, Date.now() + classified.cooldownMs);
-          } else if (classified.kind === 'quota_daily' || /limit:\s*10/i.test(errMsg)) {
-            ttsBlockedPerKey.set(ttsEntry.key, Date.now() + 30 * 60 * 1000);
-          } else if (classified.kind === 'quota_burst') {
-            ttsBlockedPerKey.set(ttsEntry.key, Date.now() + 3 * 60 * 1000);
-          } else {
-            break;
-          }
+          break;
         }
       }
     }
 
+    const stdStart = Date.now();
     const fallback = await fetchStandardTtsMp3(cleanText, langKey);
+    telemetry.recordModelCall({
+      model: 'standard-mp3',
+      endpoint: '/api/tts-speech',
+      ok: Boolean(fallback),
+      latencyMs: Date.now() - stdStart,
+    });
     if (fallback) {
       lruSet(ttsCache, cacheKey, fallback, 160);
       return jsonResponse({

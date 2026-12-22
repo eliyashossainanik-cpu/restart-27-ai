@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   Ban,
-  BookMarked,
   CheckCircle2,
   Database,
   FileText,
@@ -10,10 +9,10 @@ import {
   LogIn,
   LogOut,
   Plus,
-  RefreshCw,
   RotateCcw,
   Save,
   Search,
+  Settings,
   ShieldCheck,
   Sparkles,
   Trash2,
@@ -41,6 +40,7 @@ import {
   OperationType,
 } from '../lib/firebase';
 import { useAuth } from '../contexts/AuthContext';
+import { AdminTelemetryDeck, type ServerHealthPayload } from './AdminTelemetryDeck';
 
 interface AdminUserRow {
   uid: string;
@@ -95,6 +95,8 @@ interface AdminRow {
   label: string;
 }
 
+type AdminSectionTab = 'controls' | 'students' | 'cache' | 'logs';
+
 interface AdminDashboardProps {
   language: 'bn' | 'en';
 }
@@ -121,12 +123,15 @@ export function AdminDashboard({ language }: AdminDashboardProps) {
   const [limitEdits, setLimitEdits] = useState<Record<string, string>>({});
   const [studentQuery, setStudentQuery] = useState('');
   const [cacheQuery, setCacheQuery] = useState('');
-  const [serverEngine, setServerEngine] = useState<{
-    keyPoolSize: number;
-    modelPool: string[];
-    runtime?: string;
-  }>({
+  const [activeSection, setActiveSection] = useState<AdminSectionTab>('controls');
+  const [autoRefresh, setAutoRefresh] = useState(false);
+  const [probeLatencyMs, setProbeLatencyMs] = useState<number | null>(null);
+  const [clockText, setClockText] = useState(() =>
+    new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+  );
+  const [serverEngine, setServerEngine] = useState<ServerHealthPayload>({
     keyPoolSize: 0,
+    envKeyNames: [],
     modelPool: ['gemini-helium', 'gemini-4-hydrogen', 'gemini-3.5-flash-lite'],
   });
 
@@ -148,6 +153,15 @@ export function AdminDashboard({ language }: AdminDashboardProps) {
   const [newAdminLabel, setNewAdminLabel] = useState('');
 
   useEffect(() => {
+    const id = window.setInterval(() => {
+      setClockText(
+        new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+      );
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  useEffect(() => {
     setDefaultLimit(String(settings.defaultDailyLimit));
     setVoiceMode(settings.voiceMode);
     setSafeFilterEnabled(settings.safeFilterEnabled);
@@ -156,10 +170,45 @@ export function AdminDashboard({ language }: AdminDashboardProps) {
     setMaintenanceMode(settings.maintenanceMode);
   }, [settings]);
 
+  const probeHealthOnly = useCallback(async () => {
+    const t0 = performance.now();
+    try {
+      const r = await fetch('/api/health', { cache: 'no-store' });
+      const rtt = Math.max(1, Math.round(performance.now() - t0));
+      setProbeLatencyMs(rtt);
+      if (r.ok) {
+        const healthInfo = (await r.json()) as ServerHealthPayload;
+        setServerEngine({
+          ok: healthInfo.ok,
+          hasApiKey: healthInfo.hasApiKey,
+          keyPoolSize: Number(healthInfo.keyPoolSize || 0),
+          envKeyNames: Array.isArray(healthInfo.envKeyNames) ? healthInfo.envKeyNames : [],
+          modelPool:
+            Array.isArray(healthInfo.modelPool) && healthInfo.modelPool.length > 0
+              ? healthInfo.modelPool
+              : ['gemini-helium', 'gemini-4-hydrogen', 'gemini-3.5-flash-lite'],
+          runtime: healthInfo.runtime,
+          telemetry: healthInfo.telemetry,
+        });
+      }
+    } catch {
+      // Ignore transient network hiccup during poll
+    }
+  }, []);
+
   const loadAll = useCallback(async () => {
     if (!user || !isAdmin) return;
     setLoading(true);
     try {
+      const probeStart = performance.now();
+      const healthPromise = fetch('/api/health', { cache: 'no-store' })
+        .then(async (r) => {
+          const rtt = Math.max(1, Math.round(performance.now() - probeStart));
+          setProbeLatencyMs(rtt);
+          return r.ok ? ((await r.json()) as ServerHealthPayload) : null;
+        })
+        .catch(() => null);
+
       const [uSnap, lSnap, cSnap, sSnap, aSnap, scSnap, healthInfo] = await Promise.all([
         getDocs(query(collection(db, 'users'), limit(100))),
         getDocs(query(collection(db, 'usage_logs'), orderBy('createdAt', 'desc'), limit(100))).catch(
@@ -173,17 +222,21 @@ export function AdminDashboard({ language }: AdminDashboardProps) {
         getDocs(query(collection(db, 'shared_lessons'), orderBy('createdAt', 'desc'), limit(100))).catch(
           () => getDocs(query(collection(db, 'shared_lessons'), limit(100))).catch(() => null)
         ),
-        fetch('/api/health')
-          .then((r) => (r.ok ? (r.json() as Promise<{ keyPoolSize?: number; modelPool?: string[]; runtime?: string }>) : null))
-          .catch(() => null),
+        healthPromise,
       ]);
+
       if (healthInfo) {
         setServerEngine({
+          ok: healthInfo.ok,
+          hasApiKey: healthInfo.hasApiKey,
           keyPoolSize: Number(healthInfo.keyPoolSize || 0),
-          modelPool: Array.isArray(healthInfo.modelPool) && healthInfo.modelPool.length > 0
-            ? healthInfo.modelPool
-            : ['gemini-helium', 'gemini-4-hydrogen', 'gemini-3.5-flash-lite'],
+          envKeyNames: Array.isArray(healthInfo.envKeyNames) ? healthInfo.envKeyNames : [],
+          modelPool:
+            Array.isArray(healthInfo.modelPool) && healthInfo.modelPool.length > 0
+              ? healthInfo.modelPool
+              : ['gemini-helium', 'gemini-4-hydrogen', 'gemini-3.5-flash-lite'],
           runtime: healthInfo.runtime,
+          telemetry: healthInfo.telemetry,
         });
       }
 
@@ -297,6 +350,14 @@ export function AdminDashboard({ language }: AdminDashboardProps) {
     void loadAll();
   }, [loadAll]);
 
+  useEffect(() => {
+    if (!autoRefresh || !user || !isAdmin) return;
+    const id = window.setInterval(() => {
+      void probeHealthOnly();
+    }, 15000);
+    return () => window.clearInterval(id);
+  }, [autoRefresh, isAdmin, probeHealthOnly, user]);
+
   const filteredUsers = useMemo(() => {
     const q = studentQuery.trim().toLowerCase();
     if (!q) return users;
@@ -321,20 +382,20 @@ export function AdminDashboard({ language }: AdminDashboardProps) {
 
   if (!user) {
     return (
-      <div className="mx-auto max-w-lg rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface)] p-8 text-center shadow-sm">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--crimson-soft)] text-[var(--crimson)]">
+      <div className="mx-auto max-w-lg rounded-2xl border border-[#1E293B] bg-[#0B111A] p-8 text-center text-slate-100 shadow-lg">
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-sky-500/30 bg-sky-500/10 text-sky-400">
           <ShieldCheck className="h-6 w-6" />
         </div>
-        <h2 className="mt-4 font-display text-xl font-bold text-[var(--ink)]">
-          {language === 'bn' ? 'Google দিয়ে সাইন ইন করুন' : 'Continue with Google'}
+        <h2 className="mt-4 font-display text-xl font-bold text-slate-100">
+          {language === 'bn' ? 'অ্যাডমিন কমান্ড সেন্টার' : 'Admin Command Center'}
         </h2>
-        <p className="mt-2 text-sm text-[var(--ink-muted)]">
+        <p className="mt-2 text-sm text-slate-400">
           {language === 'bn'
-            ? `সাধারণ সাইন ইন বাটন থেকে ${INITIAL_ADMIN_EMAIL} দিয়ে Google সাইন ইন করলেই অ্যাডমিন প্যানেল চালু হবে।`
-            : `Sign in with Google using ${INITIAL_ADMIN_EMAIL} to unlock the RESTART AI Admin Panel automatically.`}
+            ? `${INITIAL_ADMIN_EMAIL} দিয়ে Google সাইন ইন করলেই লাইভ মডেল টেলিমেট্রি ও কন্ট্রোল প্যানেল চালু হবে।`
+            : `Sign in with Google using ${INITIAL_ADMIN_EMAIL} to unlock live model telemetry and platform controls.`}
         </p>
         {authError && (
-          <p className="mt-3 rounded-lg bg-[var(--crimson-soft)] px-3 py-2 text-xs font-medium text-[var(--crimson)]">
+          <p className="mt-3 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs font-medium text-rose-300">
             {authError}
           </p>
         )}
@@ -342,10 +403,10 @@ export function AdminDashboard({ language }: AdminDashboardProps) {
           type="button"
           onClick={() => void signInWithGoogle()}
           disabled={signingIn}
-          className="mt-5 inline-flex items-center gap-2 rounded-xl bg-[var(--ink)] px-5 py-2.5 text-sm font-semibold text-[var(--surface)] hover:opacity-90 disabled:opacity-60"
+          className="mt-5 inline-flex items-center gap-2 rounded-xl bg-sky-500 px-5 py-2.5 text-sm font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-60 transition-colors"
         >
-          <LogIn className="h-4 w-4 text-[var(--crimson)]" />
-          <span>{language === 'bn' ? 'Continue with Google' : 'Continue with Google'}</span>
+          <LogIn className="h-4 w-4" />
+          <span>Continue with Google</span>
         </button>
       </div>
     );
@@ -353,14 +414,14 @@ export function AdminDashboard({ language }: AdminDashboardProps) {
 
   if (!isAdmin) {
     return (
-      <div className="mx-auto max-w-lg rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface)] p-8 text-center shadow-sm">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--surface-muted)] text-[var(--ink-muted)]">
+      <div className="mx-auto max-w-lg rounded-2xl border border-[#1E293B] bg-[#0B111A] p-8 text-center text-slate-100 shadow-lg">
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-400">
           <Lock className="h-6 w-6" />
         </div>
-        <h2 className="mt-4 font-display text-lg font-bold text-[var(--ink)]">
+        <h2 className="mt-4 font-display text-lg font-bold text-slate-100">
           {language === 'bn' ? 'অ্যাডমিন প্যানেল সংরক্ষিত' : 'Admin Access Restricted'}
         </h2>
-        <p className="mt-1.5 text-sm text-[var(--ink-muted)]">
+        <p className="mt-1.5 text-sm text-slate-400">
           {language === 'bn'
             ? `আপনি বর্তমানে ${user.email || 'অন্য অ্যাকাউন্ট'} দিয়ে সাইন ইন আছেন। অ্যাডমিন প্যানেল পেতে ${INITIAL_ADMIN_EMAIL} দিয়ে Continue with Google করুন।`
             : `Signed in as ${user.email || 'student'}. Switch to ${INITIAL_ADMIN_EMAIL} via Google Sign-In to open the Admin Panel.`}
@@ -372,7 +433,7 @@ export function AdminDashboard({ language }: AdminDashboardProps) {
             await signInWithGoogle();
           }}
           disabled={signingIn}
-          className="mt-5 inline-flex items-center gap-2 rounded-lg border border-[var(--crimson-border)] bg-[var(--crimson-soft)] px-4 py-2 text-xs font-semibold text-[var(--crimson)] hover:opacity-90 disabled:opacity-60"
+          className="mt-5 inline-flex items-center gap-2 rounded-lg border border-sky-500/40 bg-sky-500/15 px-4 py-2 text-xs font-semibold text-sky-200 hover:bg-sky-500/25 disabled:opacity-60"
         >
           <LogOut className="h-3.5 w-3.5" />
           <span>{language === 'bn' ? 'অ্যাকাউন্ট পাল্টে Google সাইন ইন' : 'Switch Google Account'}</span>
@@ -601,704 +662,674 @@ export function AdminDashboard({ language }: AdminDashboardProps) {
     }
   };
 
-  const cacheHits = logs.filter((l) => l.cacheHit).length;
-  const liveAiCalls = logs.length - cacheHits;
-  const cacheRate = logs.length > 0 ? Math.round((cacheHits / logs.length) * 100) : 0;
   const totalLessonsAllUsers = users.reduce((sum, u) => sum + u.totalLessons, 0);
   const todayUsedAllUsers = users.reduce((sum, u) => sum + u.dailyUsed, 0);
-  const actionCounts = logs.reduce(
-    (acc, l) => {
-      if (l.action === 'live_sketch') acc.sketch += 1;
-      else if (l.action === 'tutor_chat') acc.tutor += 1;
-      else if (l.action === 'video_lesson') acc.video += 1;
-      else if (l.action === 'tts_voice') acc.voice += 1;
-      return acc;
-    },
-    { sketch: 0, tutor: 0, video: 0, voice: 0 }
-  );
+  const activeUsersCount = users.filter((u) => u.status === 'active').length;
 
   return (
-    <div className="space-y-5">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface)] p-6 shadow-sm">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <ShieldCheck className="h-5 w-5 text-[var(--crimson)]" />
-            <h1 className="font-display text-xl font-bold text-[var(--ink)]">
-              {language === 'bn' ? 'RESTART AI অ্যাডমিন কন্ট্রোল প্যানেল' : 'RESTART AI Admin Console'}
-            </h1>
-            <span className="rounded-md border border-[var(--crimson-border)] bg-[var(--crimson-soft)] px-2 py-0.5 font-mono text-[11px] font-bold text-[var(--crimson)]">
-              {user.email || INITIAL_ADMIN_EMAIL}
-            </span>
-          </div>
-          <p className="mt-1 text-sm text-[var(--ink-muted)]">
-            {language === 'bn'
-              ? 'Firebase থেকে সম্পূর্ণ ওয়েবসাইট নিয়ন্ত্রণ — শিক্ষার্থী কোটা, ভয়েস মোড, জনপ্রিয় বিষয়, ঘোষণা ও মডারেশন।'
-              : 'Live Firebase web control — quotas, voice mode, featured topics, announcements & moderation.'}
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => void loadAll()}
-          disabled={loading}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-subtle)] px-3.5 py-2 font-mono text-xs font-semibold text-[var(--ink)] hover:border-[var(--crimson-border)]"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-          {language === 'bn' ? 'রিফ্রেশ' : 'REFRESH'}
-        </button>
-      </div>
-
+    <div className="space-y-5 rounded-2xl border border-[#1E293B] bg-[#090E17] p-4 text-slate-100 shadow-xl sm:p-6">
       {statusMsg && (
-        <div className="rounded-xl border border-[var(--sage)]/40 bg-[var(--sage-soft)] px-4 py-2.5 text-sm font-medium text-[var(--sage-badge-ink)]">
+        <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-2.5 text-sm font-medium text-emerald-200">
           {statusMsg}
         </div>
       )}
 
-      {/* KPIs */}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface)] p-5 shadow-sm">
-          <div className="flex items-center justify-between font-mono text-[11px] font-bold uppercase tracking-wider text-[var(--ink-faint)]">
-            <span>{language === 'bn' ? 'নিবন্ধিত শিক্ষার্থী' : 'STUDENTS'}</span>
-            <Users className="h-4 w-4 text-[var(--crimson)]" />
-          </div>
-          <p className="mt-2 font-mono text-2xl font-bold text-[var(--ink)] tabular-nums">{users.length}</p>
-        </div>
-        <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface)] p-5 shadow-sm">
-          <div className="flex items-center justify-between font-mono text-[11px] font-bold uppercase tracking-wider text-[var(--ink-faint)]">
-            <span>{language === 'bn' ? 'সাম্প্রতিক প্রশ্ন' : 'RECENT LOGS'}</span>
-            <Activity className="h-4 w-4 text-[var(--ink)]" />
-          </div>
-          <p className="mt-2 font-mono text-2xl font-bold text-[var(--ink)] tabular-nums">{logs.length}</p>
-        </div>
-        <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface)] p-5 shadow-sm">
-          <div className="flex items-center justify-between font-mono text-[11px] font-bold uppercase tracking-wider text-[var(--ink-faint)]">
-            <span>{language === 'bn' ? 'ক্যাশ সাশ্রয়' : 'CACHE RATE'}</span>
-            <Database className="h-4 w-4 text-[var(--sage)]" />
-          </div>
-          <p className="mt-2 font-mono text-2xl font-bold text-[var(--sage)] tabular-nums">{cacheRate}%</p>
-        </div>
-        <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface)] p-5 shadow-sm">
-          <div className="flex items-center justify-between font-mono text-[11px] font-bold uppercase tracking-wider text-[var(--ink-faint)]">
-            <span>{language === 'bn' ? 'শেয়ার্ড ক্যাশ / সেভ' : 'SHARED CACHE / SAVED'}</span>
-            <BookMarked className="h-4 w-4 text-[#B45309] dark:text-[#FBBF24]" />
-          </div>
-          <p className="mt-2 font-mono text-2xl font-bold text-[var(--ink)] tabular-nums">
-            {sharedCacheRows.length} · {allSavedLessons.length}
-          </p>
+      {/* NOC Telemetry & Per-Model Monitoring Deck */}
+      <AdminTelemetryDeck
+        language={language}
+        adminEmail={user.email || INITIAL_ADMIN_EMAIL}
+        clockText={clockText}
+        loading={loading}
+        autoRefresh={autoRefresh}
+        onToggleAutoRefresh={() => setAutoRefresh((v) => !v)}
+        onRefresh={() => void loadAll()}
+        serverEngine={serverEngine}
+        probeLatencyMs={probeLatencyMs}
+        usersCount={users.length}
+        activeUsersCount={activeUsersCount}
+        todayUsedAllUsers={todayUsedAllUsers}
+        totalLessonsAllUsers={totalLessonsAllUsers}
+        sharedCacheCount={sharedCacheRows.length}
+        savedLessonsCount={allSavedLessons.length}
+        catalogCount={catalog.length}
+        voiceMode={voiceMode}
+        maintenanceMode={maintenanceMode}
+        safeFilterEnabled={safeFilterEnabled}
+        logs={logs}
+      />
+
+      {/* Segmented Workspace Switcher */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#1E293B] pt-4">
+        <div className="flex flex-wrap items-center gap-1 rounded-xl border border-[#1E293B] bg-[#0E1520] p-1">
+          <button
+            type="button"
+            onClick={() => setActiveSection('controls')}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold whitespace-nowrap transition-colors ${
+              activeSection === 'controls'
+                ? 'bg-sky-500 text-slate-950'
+                : 'text-slate-300 hover:bg-[#162032] hover:text-white'
+            }`}
+          >
+            <Settings className="h-3.5 w-3.5" />
+            <span>{language === 'bn' ? 'লাইভ কন্ট্রোল ও ক্যাটালগ' : 'Live Controls & Catalog'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveSection('students')}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold whitespace-nowrap transition-colors ${
+              activeSection === 'students'
+                ? 'bg-sky-500 text-slate-950'
+                : 'text-slate-300 hover:bg-[#162032] hover:text-white'
+            }`}
+          >
+            <Users className="h-3.5 w-3.5" />
+            <span>
+              {language === 'bn' ? `শিক্ষার্থী ও টিম (${users.length})` : `Students & Team (${users.length})`}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveSection('cache')}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold whitespace-nowrap transition-colors ${
+              activeSection === 'cache'
+                ? 'bg-sky-500 text-slate-950'
+                : 'text-slate-300 hover:bg-[#162032] hover:text-white'
+            }`}
+          >
+            <Database className="h-3.5 w-3.5" />
+            <span>
+              {language === 'bn'
+                ? `শেয়ার্ড ক্যাশ (${sharedCacheRows.length})`
+                : `Shared Cache (${sharedCacheRows.length})`}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveSection('logs')}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold whitespace-nowrap transition-colors ${
+              activeSection === 'logs'
+                ? 'bg-sky-500 text-slate-950'
+                : 'text-slate-300 hover:bg-[#162032] hover:text-white'
+            }`}
+          >
+            <Activity className="h-3.5 w-3.5" />
+            <span>
+              {language === 'bn' ? `অডিট লগ ও মডারেশন (${logs.length})` : `Logs & Moderation (${logs.length})`}
+            </span>
+          </button>
         </div>
       </div>
 
-      {/* Full Website & AI Engine Overview */}
-      <section className="grid grid-cols-1 gap-4 rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface)] p-5 shadow-sm md:grid-cols-3">
-        <div className="space-y-1.5">
-          <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[var(--ink-faint)]">
-            {language === 'bn' ? 'সক্রিয় AI মডেল ও কী পুল' : 'ACTIVE AI MODELS & KEY POOL'}
-          </p>
-          <p className="text-sm font-semibold text-[var(--ink)]">
-            {serverEngine.modelPool.join(' → ')}
-          </p>
-          <p className="font-mono text-xs text-[var(--ink-muted)]">
-            {language === 'bn'
-              ? `সার্ভার API পুল: ${serverEngine.keyPoolSize}টি কী · ভয়েস: ${voiceMode === 'hd' ? 'HD Gemini + MP3' : voiceMode === 'standard' ? 'Fast MP3' : 'বন্ধ'}`
-              : `Server Key Pool: ${serverEngine.keyPoolSize} keys · Voice: ${voiceMode}`}
-          </p>
-        </div>
-        <div className="space-y-1.5">
-          <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[var(--ink-faint)]">
-            {language === 'bn' ? 'ওয়েব ব্যবহার ও ক্যাশ সাশ্রয়' : 'PLATFORM USAGE & CACHE SAVINGS'}
-          </p>
-          <p className="text-sm font-semibold text-[var(--ink)]">
-            {language === 'bn'
-              ? `মোট লেসন: ${totalLessonsAllUsers}টি · আজ: ${todayUsedAllUsers}টি`
-              : `Total Lessons: ${totalLessonsAllUsers} · Today: ${todayUsedAllUsers}`}
-          </p>
-          <p className="font-mono text-xs text-[var(--ink-muted)]">
-            {language === 'bn'
-              ? `ক্যাশ থেকে (৳০): ${cacheHits} · নতুন AI কল: ${liveAiCalls}`
-              : `Cache Hits (৳0): ${cacheHits} · Live AI Calls: ${liveAiCalls}`}
-          </p>
-        </div>
-        <div className="space-y-1.5">
-          <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[var(--ink-faint)]">
-            {language === 'bn' ? 'ফিচার অনুযায়ী ব্যবহার' : 'USAGE BY FEATURE'}
-          </p>
-          <p className="text-sm font-semibold text-[var(--ink)]">
-            {language === 'bn'
-              ? `২ডি বোর্ড: ${actionCounts.sketch} · টিউটর: ${actionCounts.tutor}`
-              : `2D Board: ${actionCounts.sketch} · Tutor: ${actionCounts.tutor}`}
-          </p>
-          <p className="font-mono text-xs text-[var(--ink-muted)]">
-            {language === 'bn'
-              ? `৩ডি ভিডিও: ${actionCounts.video} · ভয়েস: ${actionCounts.voice} · ক্যাটালগ: ${catalog.length}`
-              : `3D Video: ${actionCounts.video} · Voice: ${actionCounts.voice} · Catalog: ${catalog.length}`}
-          </p>
-        </div>
-      </section>
-
-      {/* Live Web Controls + Curated Catalog */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <form
-          onSubmit={saveSettings}
-          className="space-y-4 rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface)] p-6 shadow-sm"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="flex items-center gap-2 font-display text-base font-bold text-[var(--ink)]">
-              <Sparkles className="h-4 w-4 text-[var(--crimson)]" />
-              {language === 'bn' ? 'লাইভ ওয়েবসাইট কন্ট্রোল (Firebase)' : 'Live Website Controls'}
-            </h2>
-            <span className="font-mono text-[11px] text-[var(--ink-faint)]">
-              {maintenanceMode
-                ? language === 'bn' ? 'মেইনটেন্যান্স চালু' : 'MAINTENANCE'
-                : language === 'bn' ? 'লাইভ চালু' : 'LIVE'}
-            </span>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--sage)]/35 bg-[var(--sage-soft)] px-3.5 py-2.5 text-xs text-[var(--sage-badge-ink)]">
-            <span className="font-medium">
-              {language === 'bn'
-                ? 'টাকা ছাড়া ১০০+ শিক্ষার্থীর জন্য সেরা সেটিংস:'
-                : 'Best $0 settings for 100+ daily students:'}
-            </span>
-            <button
-              type="button"
-              onClick={applyFreeLaunchPreset}
-              className="rounded-lg bg-[var(--ink)] px-3 py-1 font-semibold text-[var(--surface)] hover:opacity-90"
-            >
-              {language === 'bn'
-                ? '১০০+ স্টুডেন্ট ফ্রি প্রিসেট (৮টি/দিন + Fast MP3)'
-                : '100+ Free Preset (8/day + Fast MP3)'}
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label className="block font-mono text-[11px] font-bold uppercase tracking-wide text-[var(--ink-faint)]">
-                {language === 'bn' ? 'দৈনিক লিমিট (০ = আনলিমিটেড)' : 'Daily Limit (0 = Unlimited)'}
-              </label>
-              <input
-                type="number"
-                min={0}
-                max={5000}
-                value={defaultLimit}
-                onChange={(e) => setDefaultLimit(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface-subtle)] px-3 py-2 text-sm text-[var(--ink)] focus:border-[var(--crimson)] focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="block font-mono text-[11px] font-bold uppercase tracking-wide text-[var(--ink-faint)]">
-                <span className="inline-flex items-center gap-1">
-                  <Volume2 className="h-3 w-3" />
-                  {language === 'bn' ? 'শিক্ষকের ভয়েস মোড' : 'Teacher Voice Mode'}
-                </span>
-              </label>
-              <select
-                value={voiceMode}
-                onChange={(e) => setVoiceMode(e.target.value as 'hd' | 'standard' | 'disabled')}
-                className="mt-1 w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface-subtle)] px-3 py-2 text-sm text-[var(--ink)] focus:border-[var(--crimson)] focus:outline-none"
-              >
-                <option value="hd">
-                  {language === 'bn' ? 'HD Gemini + স্ট্যান্ডার্ড ভয়েস' : 'HD Gemini + Standard Voice'}
-                </option>
-                <option value="standard">
-                  {language === 'bn' ? 'শুধু ফাস্ট MP3 ভয়েস (কোটা সাশ্রয়)' : 'Fast MP3 Only (Save Quota)'}
-                </option>
-                <option value="disabled">
-                  {language === 'bn' ? 'ভয়েস বন্ধ রাখো' : 'Voice Disabled'}
-                </option>
-              </select>
-            </div>
-          </div>
-
-          <div>
-            <label className="block font-mono text-[11px] font-bold uppercase tracking-wide text-[var(--ink-faint)]">
-              {language === 'bn' ? 'লাইভ ঘোষণা ব্যানার (বাংলা)' : 'Announcement Banner (BN)'}
-            </label>
-            <input
-              type="text"
-              maxLength={240}
-              value={announcementBn}
-              onChange={(e) => setAnnouncementBn(e.target.value)}
-              placeholder="উদা: এসএসসি ও এইচএসসি স্পেশাল প্রস্তুতি শুরু হয়েছে!"
-              className="mt-1 w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface-subtle)] px-3 py-2 text-sm text-[var(--ink)] placeholder:text-[var(--ink-faint)] focus:border-[var(--crimson)] focus:outline-none"
-            />
-          </div>
-          <div>
-            <label className="block font-mono text-[11px] font-bold uppercase tracking-wide text-[var(--ink-faint)]">
-              {language === 'bn' ? 'লাইভ ঘোষণা ব্যানার (English)' : 'Announcement Banner (EN)'}
-            </label>
-            <input
-              type="text"
-              maxLength={240}
-              value={announcementEn}
-              onChange={(e) => setAnnouncementEn(e.target.value)}
-              placeholder="Optional English banner across the site"
-              className="mt-1 w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface-subtle)] px-3 py-2 text-sm text-[var(--ink)] placeholder:text-[var(--ink-faint)] focus:border-[var(--crimson)] focus:outline-none"
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center gap-5 pt-1">
-            <label className="flex items-center gap-2 text-sm text-[var(--ink-muted)]">
-              <input
-                type="checkbox"
-                checked={safeFilterEnabled}
-                onChange={(e) => setSafeFilterEnabled(e.target.checked)}
-                className="rounded border-[var(--border-strong)] accent-[var(--sage)]"
-              />
-              {language === 'bn' ? 'শিক্ষামূলক সেফ ফিল্টার চালু' : 'Educational Safe Filter'}
-            </label>
-            <label className="flex items-center gap-2 text-sm text-[var(--ink-muted)]">
-              <input
-                type="checkbox"
-                checked={maintenanceMode}
-                onChange={(e) => setMaintenanceMode(e.target.checked)}
-                className="rounded border-[var(--border-strong)] accent-[var(--crimson)]"
-              />
-              {language === 'bn' ? 'মেইনটেন্যান্স মোড' : 'Maintenance Mode'}
-            </label>
-          </div>
-
-          <button
-            type="submit"
-            className="inline-flex items-center gap-2 rounded-lg bg-[var(--ink)] px-4 py-2 text-sm font-semibold text-[var(--surface)] hover:opacity-90 transition-opacity"
+      {/* Tab 1: Live Web Controls + Curated Catalog */}
+      {activeSection === 'controls' && (
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <form
+            onSubmit={saveSettings}
+            className="space-y-4 rounded-xl border border-[#1E293B] bg-[#111824] p-5"
           >
-            <Save className="h-4 w-4 text-[var(--crimson)]" />
-            {language === 'bn' ? 'সেটিংস সেভ ও লাইভ করো' : 'Save & Apply Live'}
-          </button>
-        </form>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="flex items-center gap-2 font-display text-sm font-bold text-slate-100">
+                <Sparkles className="h-4 w-4 text-sky-400" />
+                {language === 'bn' ? 'লাইভ ওয়েবসাইট কন্ট্রোল (Firebase)' : 'Live Website Controls (Firebase)'}
+              </h2>
+              <span className="font-mono text-[11px] font-semibold text-emerald-400">
+                {maintenanceMode
+                  ? language === 'bn' ? 'মেইনটেন্যান্স' : 'MAINTENANCE'
+                  : language === 'bn' ? 'লাইভ চালু' : 'LIVE'}
+              </span>
+            </div>
 
-        {/* Shared Catalog Manager */}
-        <div className="space-y-4 rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface)] p-6 shadow-sm">
-          <div>
-            <h2 className="font-display text-base font-bold text-[var(--ink)]">
-              {language === 'bn' ? 'জনপ্রিয় ও শেয়ার্ড ক্যাটালগ ম্যানেজার' : 'Featured Live Topics Catalog'}
-            </h2>
-            <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
-              {language === 'bn'
-                ? 'এখানে ফিচার্ড করা বিষয়গুলো সবার জনপ্রিয় তালিকায় সরাসরি দেখা যাবে।'
-                : 'Featured items appear directly in Popular topics and Student Dashboard.'}
-            </p>
-          </div>
-          <form onSubmit={addCatalogItem} className="space-y-2.5">
-            <input
-              type="text"
-              required
-              maxLength={160}
-              value={catTitle}
-              onChange={(e) => setCatTitle(e.target.value)}
-              placeholder={language === 'bn' ? 'নতুন জনপ্রিয় প্রশ্ন বা টপিক...' : 'Featured topic or question...'}
-              className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface-subtle)] px-3 py-2 text-sm text-[var(--ink)] placeholder:text-[var(--ink-faint)] focus:border-[var(--crimson)] focus:outline-none"
-            />
-            <div className="flex gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-200">
+              <span className="font-medium">
+                {language === 'bn'
+                  ? '৳০ খরচে ১০০+ শিক্ষার্থীর জন্য সেরা সেটিংস:'
+                  : 'Best $0 settings for 100+ daily students:'}
+              </span>
+              <button
+                type="button"
+                onClick={applyFreeLaunchPreset}
+                className="rounded-lg bg-emerald-500 px-3 py-1 font-semibold text-slate-950 hover:bg-emerald-400 transition-colors"
+              >
+                {language === 'bn'
+                  ? '১০০+ স্টুডেন্ট ফ্রি প্রিসেট (৮টি/দিন + Fast MP3)'
+                  : '100+ Free Preset (8/day + Fast MP3)'}
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label className="block font-mono text-[11px] font-semibold text-slate-400">
+                  {language === 'bn' ? 'দৈনিক লিমিট (০ = আনলিমিটেড)' : 'Daily Limit (0 = Unlimited)'}
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={5000}
+                  value={defaultLimit}
+                  onChange={(e) => setDefaultLimit(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-[#263246] bg-[#0B111A] px-3 py-2 font-mono text-sm text-slate-100 focus:border-sky-400 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block font-mono text-[11px] font-semibold text-slate-400">
+                  <span className="inline-flex items-center gap-1">
+                    <Volume2 className="h-3 w-3" />
+                    {language === 'bn' ? 'শিক্ষকের ভয়েস মোড' : 'Teacher Voice Mode'}
+                  </span>
+                </label>
+                <select
+                  value={voiceMode}
+                  onChange={(e) => setVoiceMode(e.target.value as 'hd' | 'standard' | 'disabled')}
+                  className="mt-1 w-full rounded-lg border border-[#263246] bg-[#0B111A] px-3 py-2 text-sm text-slate-100 focus:border-sky-400 focus:outline-none"
+                >
+                  <option value="hd">
+                    {language === 'bn' ? 'HD Gemini + স্ট্যান্ডার্ড ভয়েস' : 'HD Gemini + Standard Voice'}
+                  </option>
+                  <option value="standard">
+                    {language === 'bn' ? 'শুধু ফাস্ট MP3 ভয়েস (কোটা সাশ্রয়)' : 'Fast MP3 Only (Save Quota)'}
+                  </option>
+                  <option value="disabled">
+                    {language === 'bn' ? 'ভয়েস বন্ধ রাখো' : 'Voice Disabled'}
+                  </option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label className="block font-mono text-[11px] font-semibold text-slate-400">
+                {language === 'bn' ? 'লাইভ ঘোষণা ব্যানার (বাংলা)' : 'Announcement Banner (BN)'}
+              </label>
               <input
                 type="text"
-                maxLength={80}
-                value={catSubject}
-                onChange={(e) => setCatSubject(e.target.value)}
-                placeholder={language === 'bn' ? 'বিষয়' : 'Subject'}
-                className="flex-1 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-subtle)] px-3 py-2 text-sm text-[var(--ink)] placeholder:text-[var(--ink-faint)] focus:border-[var(--crimson)] focus:outline-none"
+                maxLength={240}
+                value={announcementBn}
+                onChange={(e) => setAnnouncementBn(e.target.value)}
+                placeholder="উদা: এসএসসি ও এইচএসসি স্পেশাল প্রস্তুতি শুরু হয়েছে!"
+                className="mt-1 w-full rounded-lg border border-[#263246] bg-[#0B111A] px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="block font-mono text-[11px] font-semibold text-slate-400">
+                {language === 'bn' ? 'লাইভ ঘোষণা ব্যানার (English)' : 'Announcement Banner (EN)'}
+              </label>
+              <input
+                type="text"
+                maxLength={240}
+                value={announcementEn}
+                onChange={(e) => setAnnouncementEn(e.target.value)}
+                placeholder="Optional English banner across the site"
+                className="mt-1 w-full rounded-lg border border-[#263246] bg-[#0B111A] px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-5 pt-1">
+              <label className="flex items-center gap-2 text-sm text-slate-300">
+                <input
+                  type="checkbox"
+                  checked={safeFilterEnabled}
+                  onChange={(e) => setSafeFilterEnabled(e.target.checked)}
+                  className="rounded border-slate-600 accent-emerald-500"
+                />
+                {language === 'bn' ? 'শিক্ষামূলক সেফ ফিল্টার চালু' : 'Educational Safe Filter'}
+              </label>
+              <label className="flex items-center gap-2 text-sm text-slate-300">
+                <input
+                  type="checkbox"
+                  checked={maintenanceMode}
+                  onChange={(e) => setMaintenanceMode(e.target.checked)}
+                  className="rounded border-slate-600 accent-rose-500"
+                />
+                {language === 'bn' ? 'মেইনটেন্যান্স মোড' : 'Maintenance Mode'}
+              </label>
+            </div>
+
+            <button
+              type="submit"
+              className="inline-flex items-center gap-2 rounded-lg bg-sky-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-sky-400 transition-colors"
+            >
+              <Save className="h-4 w-4" />
+              {language === 'bn' ? 'সেটিংস সেভ ও লাইভ করো' : 'Save & Apply Live'}
+            </button>
+          </form>
+
+          {/* Shared Catalog Manager */}
+          <div className="space-y-4 rounded-xl border border-[#1E293B] bg-[#111824] p-5">
+            <div>
+              <h2 className="font-display text-sm font-bold text-slate-100">
+                {language === 'bn' ? 'জনপ্রিয় ও শেয়ার্ড ক্যাটালগ ম্যানেজার' : 'Featured Live Topics Catalog'}
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-400">
+                {language === 'bn'
+                  ? 'এখানে ফিচার্ড করা বিষয়গুলো সবার জনপ্রিয় তালিকায় সরাসরি দেখা যাবে।'
+                  : 'Featured items appear directly in Popular topics and Student Dashboard.'}
+              </p>
+            </div>
+            <form onSubmit={addCatalogItem} className="space-y-2.5">
+              <input
+                type="text"
+                required
+                maxLength={160}
+                value={catTitle}
+                onChange={(e) => setCatTitle(e.target.value)}
+                placeholder={language === 'bn' ? 'নতুন জনপ্রিয় প্রশ্ন বা টপিক...' : 'Featured topic or question...'}
+                className="w-full rounded-lg border border-[#263246] bg-[#0B111A] px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+              />
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  maxLength={80}
+                  value={catSubject}
+                  onChange={(e) => setCatSubject(e.target.value)}
+                  placeholder={language === 'bn' ? 'বিষয়' : 'Subject'}
+                  className="flex-1 rounded-lg border border-[#263246] bg-[#0B111A] px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  className="inline-flex items-center gap-1 rounded-lg bg-rose-500 px-3.5 py-2 text-xs font-semibold text-white hover:bg-rose-400 transition-colors"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  {language === 'bn' ? 'যোগ করুন' : 'Add'}
+                </button>
+              </div>
+              <input
+                type="text"
+                maxLength={600}
+                value={catSummary}
+                onChange={(e) => setCatSummary(e.target.value)}
+                placeholder={language === 'bn' ? 'সংক্ষিপ্ত বিবরণ (ঐচ্ছিক)' : 'Short summary (optional)'}
+                className="w-full rounded-lg border border-[#263246] bg-[#0B111A] px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+              />
+            </form>
+            <div className="max-h-52 space-y-2 overflow-y-auto pt-1">
+              {catalog.map((c) => (
+                <div
+                  key={c.id}
+                  className="flex items-center justify-between gap-2 rounded-lg border border-[#1E293B] bg-[#0B111A] px-3 py-2 text-sm"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-semibold text-slate-100">{c.title}</p>
+                    <p className="font-mono text-[11px] text-slate-400">
+                      {c.subjectTag} · {c.language.toUpperCase()}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void toggleCatalogFeatured(c)}
+                    className={`rounded px-2 py-0.5 font-mono text-[10px] font-bold ${
+                      c.featured
+                        ? 'bg-emerald-500/20 text-emerald-300'
+                        : 'bg-slate-800 text-slate-400'
+                    }`}
+                  >
+                    {c.featured ? 'FEATURED' : 'HIDDEN'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void removeCatalog(c.id)}
+                    className="rounded p-1 text-slate-400 hover:bg-rose-500/15 hover:text-rose-400"
+                    aria-label="Remove catalog item"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ))}
+              {catalog.length === 0 && (
+                <p className="text-xs text-slate-500">
+                  {language === 'bn' ? 'এখনো কোনো ক্যাটালগ টপিক যোগ করা হয়নি।' : 'No custom catalog topics yet.'}
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Tab 2: Students Table & Co-Admins */}
+      {activeSection === 'students' && (
+        <div className="space-y-4">
+          <section className="overflow-hidden rounded-xl border border-[#1E293B] bg-[#111824]">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1E293B] px-5 py-3.5">
+              <h2 className="font-display text-sm font-bold text-slate-100">
+                {language === 'bn' ? 'শিক্ষার্থী ও দৈনিক কোটা কন্ট্রোল' : 'Students & Quota Controls'}
+              </h2>
+              <div className="relative w-full sm:w-64">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={studentQuery}
+                  onChange={(e) => setStudentQuery(e.target.value)}
+                  placeholder={language === 'bn' ? 'নাম বা ইমেইল খুঁজুন...' : 'Search name or email...'}
+                  className="w-full rounded-lg border border-[#263246] bg-[#0B111A] py-1.5 pr-3 pl-8 text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+                />
+              </div>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="bg-[#0E1520] font-mono text-[11px] font-semibold text-slate-400">
+                  <tr>
+                    <th className="px-5 py-3">{language === 'bn' ? 'শিক্ষার্থী ও Gmail' : 'Student & Email'}</th>
+                    <th className="px-5 py-3">{language === 'bn' ? 'স্ট্যাটাস' : 'Status'}</th>
+                    <th className="px-5 py-3">{language === 'bn' ? 'আজ ব্যবহৃত' : 'Used Today'}</th>
+                    <th className="px-5 py-3">{language === 'bn' ? 'দৈনিক লিমিট' : 'Daily Limit (0 = Unlim)'}</th>
+                    <th className="px-5 py-3 text-right">{language === 'bn' ? 'অ্যাকশন' : 'Actions'}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#1E293B]">
+                  {filteredUsers.map((row) => (
+                    <tr key={row.uid} className="hover:bg-[#162032]/70">
+                      <td className="px-5 py-3">
+                        <p className="font-semibold text-slate-100">
+                          {row.displayName}
+                          {row.role === 'admin' && (
+                            <span className="ml-2 font-mono text-[10px] font-bold text-rose-400">
+                              · ADMIN
+                            </span>
+                          )}
+                        </p>
+                        <p className="font-mono text-[11px] text-slate-400">
+                          {row.email || `${row.uid.slice(0, 14)}…`} · uid:{row.uid.slice(0, 8)}
+                        </p>
+                      </td>
+                      <td className="px-5 py-3">
+                        <span
+                          className={`inline-flex items-center gap-1 font-mono text-[11px] font-bold uppercase ${
+                            row.status === 'active' ? 'text-emerald-400' : 'text-rose-400'
+                          }`}
+                        >
+                          {row.status === 'active' ? <CheckCircle2 className="h-3.5 w-3.5" /> : <Ban className="h-3.5 w-3.5" />}
+                          {row.status}
+                        </span>
+                      </td>
+                      <td className="px-5 py-3 font-mono text-xs text-slate-300 tabular-nums">
+                        {row.dailyUsed} / {row.dailyLimit === 0 ? '∞' : row.dailyLimit}
+                        <span className="block text-[10px] text-slate-500">
+                          {language === 'bn' ? `মোট: ${row.totalLessons}` : `Total: ${row.totalLessons}`}
+                        </span>
+                      </td>
+                      <td className="px-5 py-3">
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="number"
+                            min={0}
+                            max={5000}
+                            value={limitEdits[row.uid] ?? String(row.dailyLimit)}
+                            onChange={(e) => setLimitEdits((p) => ({ ...p, [row.uid]: e.target.value }))}
+                            className="w-20 rounded-lg border border-[#263246] bg-[#0B111A] px-2 py-1 font-mono text-xs text-slate-100 focus:border-sky-400 focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => void updateStudentLimit(row)}
+                            className="rounded-lg bg-sky-500 px-2.5 py-1 text-xs font-semibold text-slate-950 hover:bg-sky-400"
+                          >
+                            {language === 'bn' ? 'সেভ' : 'Save'}
+                          </button>
+                        </div>
+                      </td>
+                      <td className="px-5 py-3 text-right">
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => void resetStudentUsage(row)}
+                            title={language === 'bn' ? 'আজকের ব্যবহার ০ করো' : 'Reset daily usage'}
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#263246] bg-[#0B111A] px-2.5 py-1 text-xs font-semibold text-slate-300 hover:border-sky-500/40 hover:text-white"
+                          >
+                            <RotateCcw className="h-3 w-3" />
+                            <span>{language === 'bn' ? 'রিসেট' : 'Reset'}</span>
+                          </button>
+                          {row.uid !== user.uid && (
+                            <button
+                              type="button"
+                              onClick={() => void toggleSuspend(row)}
+                              className={`rounded-lg border px-2.5 py-1 text-xs font-semibold ${
+                                row.status === 'active'
+                                  ? 'border-rose-500/40 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20'
+                                  : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20'
+                              }`}
+                            >
+                              {row.status === 'active'
+                                ? language === 'bn' ? 'স্থগিত' : 'Suspend'
+                                : language === 'bn' ? 'সক্রিয়' : 'Activate'}
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                  {filteredUsers.length === 0 && (
+                    <tr>
+                      <td colSpan={5} className="px-5 py-6 text-center text-xs text-slate-500">
+                        {language === 'bn' ? 'কোনো শিক্ষার্থী পাওয়া যায়নি।' : 'No matching students.'}
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section className="space-y-4 rounded-xl border border-[#1E293B] bg-[#111824] p-5">
+            <div>
+              <h2 className="flex items-center gap-2 font-display text-sm font-bold text-slate-100">
+                <UserPlus className="h-4 w-4 text-emerald-400" />
+                {language === 'bn' ? 'অ্যাডমিন টিম ও অ্যাক্সেস' : 'Admin Team Access'}
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-400">
+                {language === 'bn'
+                  ? `প্রধান অ্যাডমিন: ${INITIAL_ADMIN_EMAIL}। চাইলে অন্য শিক্ষকের UID দিয়ে সহ-অ্যাডমিন যোগ করতে পারেন।`
+                  : `Primary admin: ${INITIAL_ADMIN_EMAIL}. Add trusted co-admin UIDs below.`}
+              </p>
+            </div>
+            <form onSubmit={addCoAdmin} className="flex flex-wrap gap-2">
+              <input
+                type="text"
+                value={newAdminUid}
+                onChange={(e) => setNewAdminUid(e.target.value)}
+                placeholder="Firebase UID"
+                className="min-w-[160px] flex-1 rounded-lg border border-[#263246] bg-[#0B111A] px-3 py-2 font-mono text-xs text-slate-100 focus:border-sky-400 focus:outline-none"
+              />
+              <input
+                type="text"
+                value={newAdminLabel}
+                onChange={(e) => setNewAdminLabel(e.target.value)}
+                placeholder={language === 'bn' ? 'নাম / পদবি' : 'Label'}
+                className="w-36 rounded-lg border border-[#263246] bg-[#0B111A] px-3 py-2 text-xs text-slate-100 focus:border-sky-400 focus:outline-none"
               />
               <button
                 type="submit"
-                className="inline-flex items-center gap-1 rounded-lg bg-[var(--crimson)] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[var(--crimson-hover)] transition-colors"
+                className="inline-flex items-center gap-1 rounded-lg bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-400"
               >
                 <Plus className="h-3.5 w-3.5" />
-                {language === 'bn' ? 'যোগ করুন' : 'Add'}
+                {language === 'bn' ? 'যুক্ত' : 'Grant'}
               </button>
-            </div>
-            <input
-              type="text"
-              maxLength={600}
-              value={catSummary}
-              onChange={(e) => setCatSummary(e.target.value)}
-              placeholder={language === 'bn' ? 'সংক্ষিপ্ত বিবরণ (ঐচ্ছিক)' : 'Short summary (optional)'}
-              className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface-subtle)] px-3 py-2 text-sm text-[var(--ink)] placeholder:text-[var(--ink-faint)] focus:border-[var(--crimson)] focus:outline-none"
-            />
-          </form>
-          <div className="max-h-52 space-y-2 overflow-y-auto pt-1">
-            {catalog.map((c) => (
-              <div
-                key={c.id}
-                className="flex items-center justify-between gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3 py-2 text-sm"
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-semibold text-[var(--ink)]">{c.title}</p>
-                  <p className="font-mono text-[11px] text-[var(--ink-faint)]">
-                    {c.subjectTag} · {c.language.toUpperCase()}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => void toggleCatalogFeatured(c)}
-                  className={`rounded px-2 py-0.5 font-mono text-[10px] font-bold ${
-                    c.featured
-                      ? 'bg-[var(--sage-soft)] text-[var(--sage-badge-ink)]'
-                      : 'bg-[var(--surface-muted)] text-[var(--ink-faint)]'
-                  }`}
+            </form>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {adminRows.map((a) => (
+                <div
+                  key={a.uid}
+                  className="flex items-center justify-between gap-2 rounded-lg border border-[#1E293B] bg-[#0B111A] px-3 py-2 text-xs"
                 >
-                  {c.featured ? 'FEATURED' : 'HIDDEN'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void removeCatalog(c.id)}
-                  className="rounded p-1 text-[var(--ink-faint)] hover:bg-[var(--crimson-soft)] hover:text-[var(--crimson)]"
-                  aria-label="Remove catalog item"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            ))}
-            {catalog.length === 0 && (
-              <p className="text-xs text-[var(--ink-faint)]">
-                {language === 'bn' ? 'এখনো কোনো ক্যাটালগ টপিক যোগ করা হয়নি।' : 'No custom catalog topics yet.'}
-              </p>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Students Table */}
-      <section className="overflow-hidden rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface)] shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-6 py-4">
-          <h2 className="font-display text-base font-bold text-[var(--ink)]">
-            {language === 'bn' ? 'শিক্ষার্থী ও দৈনিক কোটা কন্ট্রোল' : 'Students & Quota Controls'}
-          </h2>
-          <div className="relative w-full sm:w-64">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ink-faint)]" />
-            <input
-              type="text"
-              value={studentQuery}
-              onChange={(e) => setStudentQuery(e.target.value)}
-              placeholder={language === 'bn' ? 'নাম বা ইমেইল খুঁজুন...' : 'Search name or email...'}
-              className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] py-1.5 pr-3 pl-8 text-xs text-[var(--ink)] placeholder:text-[var(--ink-faint)] focus:border-[var(--crimson)] focus:outline-none"
-            />
-          </div>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-[var(--surface-muted)] font-mono text-[11px] font-bold uppercase tracking-wider text-[var(--ink-faint)]">
-              <tr>
-                <th className="px-5 py-3">{language === 'bn' ? 'শিক্ষার্থী ও Gmail' : 'Student & Email'}</th>
-                <th className="px-5 py-3">{language === 'bn' ? 'স্ট্যাটাস' : 'Status'}</th>
-                <th className="px-5 py-3">{language === 'bn' ? 'আজ ব্যবহৃত' : 'Used Today'}</th>
-                <th className="px-5 py-3">{language === 'bn' ? 'দৈনিক লিমিট (০ = আনলিমিটেড)' : 'Daily Limit (0 = Unlim)'}</th>
-                <th className="px-5 py-3 text-right">{language === 'bn' ? 'অ্যাকশন' : 'Actions'}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--border-hairline)]">
-              {filteredUsers.map((row) => (
-                <tr key={row.uid} className="hover:bg-[var(--surface-subtle)]">
-                  <td className="px-5 py-3">
-                    <p className="font-semibold text-[var(--ink)]">
-                      {row.displayName}{' '}
-                      {row.role === 'admin' && (
-                        <span className="ml-1 rounded bg-[var(--crimson-soft)] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[var(--crimson)]">
-                          ADMIN
-                        </span>
-                      )}
-                    </p>
-                    <p className="font-mono text-[11px] text-[var(--ink-muted)]">
-                      {row.email || `${row.uid.slice(0, 14)}…`}
-                    </p>
-                  </td>
-                  <td className="px-5 py-3">
-                    <span
-                      className={`inline-flex items-center gap-1 rounded px-2 py-0.5 font-mono text-[11px] font-bold uppercase ${
-                        row.status === 'active'
-                          ? 'bg-[var(--sage-soft)] text-[var(--sage-badge-ink)]'
-                          : 'bg-[var(--crimson-soft)] text-[var(--crimson)]'
-                      }`}
+                  <div className="min-w-0">
+                    <p className="font-semibold text-slate-100">{a.label}</p>
+                    <p className="truncate font-mono text-[10.5px] text-slate-400">{a.uid}</p>
+                  </div>
+                  {a.uid === user.uid ? (
+                    <span className="font-mono text-[10px] font-bold text-emerald-400">YOU</span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void removeCoAdmin(a.uid)}
+                      className="rounded p-1 text-slate-400 hover:bg-rose-500/15 hover:text-rose-400"
+                      aria-label="Revoke admin"
                     >
-                      {row.status === 'active' ? <CheckCircle2 className="h-3 w-3" /> : <Ban className="h-3 w-3" />}
-                      {row.status}
-                    </span>
-                  </td>
-                  <td className="px-5 py-3 font-mono text-xs text-[var(--ink-muted)] tabular-nums">
-                    {row.dailyUsed} / {row.dailyLimit === 0 ? '∞' : row.dailyLimit}
-                    <span className="block text-[10px] text-[var(--ink-faint)]">
-                      {language === 'bn' ? `মোট: ${row.totalLessons}` : `Total: ${row.totalLessons}`}
-                    </span>
-                  </td>
-                  <td className="px-5 py-3">
-                    <div className="flex items-center gap-1.5">
-                      <input
-                        type="number"
-                        min={0}
-                        max={5000}
-                        value={limitEdits[row.uid] ?? String(row.dailyLimit)}
-                        onChange={(e) => setLimitEdits((p) => ({ ...p, [row.uid]: e.target.value }))}
-                        className="w-20 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-subtle)] px-2 py-1 font-mono text-xs text-[var(--ink)] focus:border-[var(--crimson)] focus:outline-none"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => void updateStudentLimit(row)}
-                        className="rounded-lg bg-[var(--ink)] px-2.5 py-1 text-xs font-semibold text-[var(--surface)] hover:opacity-90"
-                      >
-                        {language === 'bn' ? 'সেভ' : 'Save'}
-                      </button>
-                    </div>
-                  </td>
-                  <td className="px-5 py-3 text-right">
-                    <div className="inline-flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => void resetStudentUsage(row)}
-                        title={language === 'bn' ? 'আজকের ব্যবহার ০ করো' : 'Reset daily usage'}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-hairline)] px-2 py-1 text-xs font-semibold text-[var(--ink-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--ink)]"
-                      >
-                        <RotateCcw className="h-3 w-3" />
-                        <span>{language === 'bn' ? 'রিসেট' : 'Reset'}</span>
-                      </button>
-                      {row.uid !== user.uid && (
-                        <button
-                          type="button"
-                          onClick={() => void toggleSuspend(row)}
-                          className={`rounded-lg border px-2.5 py-1 text-xs font-semibold ${
-                            row.status === 'active'
-                              ? 'border-[var(--crimson-border)] text-[var(--crimson)] hover:bg-[var(--crimson-soft)]'
-                              : 'border-[var(--sage)]/40 text-[var(--sage)] hover:bg-[var(--sage-soft)]'
-                          }`}
-                        >
-                          {row.status === 'active'
-                            ? language === 'bn' ? 'স্থগিত' : 'Suspend'
-                            : language === 'bn' ? 'সক্রিয়' : 'Activate'}
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
               ))}
-              {filteredUsers.length === 0 && (
-                <tr>
-                  <td colSpan={5} className="px-5 py-6 text-center text-xs text-[var(--ink-faint)]">
-                    {language === 'bn' ? 'কোনো শিক্ষার্থী পাওয়া যায়নি।' : 'No matching students.'}
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+            </div>
+          </section>
         </div>
-      </section>
+      )}
 
-      {/* Saved Lessons Moderation + Admin Team */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <section className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface)] p-6 shadow-sm">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="flex items-center gap-2 font-display text-base font-bold text-[var(--ink)]">
-              <FileText className="h-4 w-4 text-[var(--crimson)]" />
-              {language === 'bn' ? 'সেভ করা লেসন মডারেশন (Delete)' : 'Saved Lessons Moderation'}
-            </h2>
-            <span className="font-mono text-xs text-[var(--ink-faint)]">{allSavedLessons.length}</span>
+      {/* Tab 3: Global Shared Cache Library */}
+      {activeSection === 'cache' && (
+        <section className="rounded-xl border border-[#1E293B] bg-[#111824] p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="flex items-center gap-2 font-display text-sm font-bold text-slate-100">
+                <Database className="h-4 w-4 text-emerald-400" />
+                {language === 'bn'
+                  ? 'শেয়ার্ড ক্যাশ লাইব্রেরি (সবার জন্য ৳০ API খরচ)'
+                  : 'Shared Curriculum Cache (0 API Cost)'}
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-400">
+                {language === 'bn'
+                  ? 'একজন শিক্ষার্থী কোনো প্রশ্ন করলে তা এখানে সেভ হয় — পরের যেকোনো শিক্ষার্থী একই প্রশ্ন করলে বিনামূল্যে ক্যাশ থেকে পায়।'
+                  : 'Lessons generated once are shared across all students with zero Gemini API calls.'}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative w-56">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={cacheQuery}
+                  onChange={(e) => setCacheQuery(e.target.value)}
+                  placeholder={language === 'bn' ? 'ক্যাশ প্রশ্ন খুঁজুন...' : 'Search cached topics...'}
+                  className="w-full rounded-lg border border-[#263246] bg-[#0B111A] py-1.5 pr-3 pl-8 text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+                />
+              </div>
+              <span className="font-mono text-xs font-semibold text-emerald-400 tabular-nums">
+                {sharedCacheRows.length} {language === 'bn' ? 'টি ক্যাশড' : 'CACHED'}
+              </span>
+            </div>
           </div>
-          <div className="mt-3 max-h-64 space-y-2 overflow-y-auto pr-0.5">
-            {allSavedLessons.map((item) => (
+          <div className="mt-4 grid max-h-80 grid-cols-1 gap-2 overflow-y-auto md:grid-cols-2">
+            {filteredCacheRows.map((item) => (
               <div
                 key={item.id}
-                className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3.5 py-2.5 text-sm"
+                className="flex items-center justify-between gap-2 rounded-lg border border-[#1E293B] bg-[#0B111A] px-3.5 py-2.5 text-sm"
               >
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-semibold text-[var(--ink)]">{item.title}</p>
-                  <p className="truncate font-mono text-[11px] text-[var(--ink-faint)]">
-                    {item.subjectTag} · {item.stepCount} steps · uid:{item.ownerId.slice(0, 8)}
+                  <p className="truncate font-semibold text-slate-100">{item.title || item.question}</p>
+                  <p className="truncate font-mono text-[11px] text-slate-400">
+                    {item.subjectTag} · {item.language.toUpperCase()} · {item.question}
                   </p>
                 </div>
                 <button
                   type="button"
-                  onClick={() => void removeStudentSavedLesson(item.id)}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[var(--crimson-border)] bg-[var(--crimson-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--crimson)] hover:opacity-90"
+                  onClick={() => void removeSharedCacheEntry(item.id)}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-rose-500/40 bg-rose-500/10 px-2.5 py-1 text-xs font-semibold text-rose-300 hover:bg-rose-500/20"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                   <span>{language === 'bn' ? 'মুছুন' : 'Delete'}</span>
                 </button>
               </div>
             ))}
-            {allSavedLessons.length === 0 && (
-              <p className="py-4 text-xs text-[var(--ink-faint)]">
-                {language === 'bn' ? 'ক্লাউডে কোনো সেভ করা লেসন নেই।' : 'No cloud saved lessons yet.'}
+            {filteredCacheRows.length === 0 && (
+              <p className="py-4 text-xs text-slate-500">
+                {language === 'bn'
+                  ? 'এই নামে কোনো ক্যাশড লেসন পাওয়া যায়নি বা এখনো নতুন প্রশ্ন তৈরি হয়নি।'
+                  : 'No matching cached lessons yet.'}
               </p>
             )}
           </div>
         </section>
+      )}
 
-        <section className="space-y-4 rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface)] p-6 shadow-sm">
-          <div>
-            <h2 className="flex items-center gap-2 font-display text-base font-bold text-[var(--ink)]">
-              <UserPlus className="h-4 w-4 text-[var(--sage)]" />
-              {language === 'bn' ? 'অ্যাডমিন টিম ও অ্যাক্সেস' : 'Admin Team Access'}
-            </h2>
-            <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
-              {language === 'bn'
-                ? `প্রধান অ্যাডমিন: ${INITIAL_ADMIN_EMAIL}। চাইলে অন্য শিক্ষকের UID দিয়ে সহ-অ্যাডমিন যোগ করতে পারেন।`
-                : `Primary admin: ${INITIAL_ADMIN_EMAIL}. Add trusted co-admin UIDs below.`}
-            </p>
-          </div>
-          <form onSubmit={addCoAdmin} className="flex flex-wrap gap-2">
-            <input
-              type="text"
-              value={newAdminUid}
-              onChange={(e) => setNewAdminUid(e.target.value)}
-              placeholder="Firebase UID"
-              className="min-w-[140px] flex-1 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-subtle)] px-3 py-2 font-mono text-xs text-[var(--ink)] focus:border-[var(--crimson)] focus:outline-none"
-            />
-            <input
-              type="text"
-              value={newAdminLabel}
-              onChange={(e) => setNewAdminLabel(e.target.value)}
-              placeholder={language === 'bn' ? 'নাম / পদবি' : 'Label'}
-              className="w-32 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-subtle)] px-3 py-2 text-xs text-[var(--ink)] focus:border-[var(--crimson)] focus:outline-none"
-            />
-            <button
-              type="submit"
-              className="inline-flex items-center gap-1 rounded-lg bg-[var(--ink)] px-3 py-2 text-xs font-semibold text-[var(--surface)] hover:opacity-90"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              {language === 'bn' ? 'যুক্ত' : 'Grant'}
-            </button>
-          </form>
-          <div className="max-h-40 space-y-2 overflow-y-auto">
-            {adminRows.map((a) => (
-              <div
-                key={a.uid}
-                className="flex items-center justify-between gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3 py-2 text-xs"
-              >
-                <div className="min-w-0">
-                  <p className="font-semibold text-[var(--ink)]">{a.label}</p>
-                  <p className="truncate font-mono text-[10.5px] text-[var(--ink-faint)]">{a.uid}</p>
-                </div>
-                {a.uid === user.uid ? (
-                  <span className="rounded bg-[var(--sage-soft)] px-2 py-0.5 font-mono text-[10px] font-bold text-[var(--sage-badge-ink)]">
-                    YOU
-                  </span>
-                ) : (
+      {/* Tab 4: Audit Logs & Saved Lessons Moderation */}
+      {activeSection === 'logs' && (
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+          <section className="overflow-hidden rounded-xl border border-[#1E293B] bg-[#111824] lg:col-span-7">
+            <div className="border-b border-[#1E293B] px-5 py-3.5">
+              <h2 className="font-display text-sm font-bold text-slate-100">
+                {language === 'bn' ? 'সাম্প্রতিক ব্যবহারের অডিট লগ' : 'Recent Usage Audit Logs'}
+              </h2>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-[#0E1520] font-mono text-[10px] font-semibold text-slate-400">
+                  <tr>
+                    <th className="px-4 py-2.5">{language === 'bn' ? 'বিষয় / প্রশ্ন' : 'Topic'}</th>
+                    <th className="px-4 py-2.5">{language === 'bn' ? 'অ্যাকশন' : 'Action'}</th>
+                    <th className="px-4 py-2.5">{language === 'bn' ? 'ক্যাশ' : 'Cache'}</th>
+                    <th className="px-4 py-2.5">{language === 'bn' ? 'তারিখ' : 'Date'}</th>
+                    <th className="px-4 py-2.5 text-right">{language === 'bn' ? 'মুছুন' : 'Del'}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#1E293B]">
+                  {logs.slice(0, 25).map((l) => (
+                    <tr key={l.id} className="hover:bg-[#162032]/60">
+                      <td className="max-w-[240px] truncate px-4 py-2.5 font-medium text-slate-200">{l.topic}</td>
+                      <td className="px-4 py-2.5 font-mono text-slate-400">{l.action}</td>
+                      <td className="px-4 py-2.5 font-mono font-bold">
+                        <span className={l.cacheHit ? 'text-emerald-400' : 'text-sky-400'}>
+                          {l.cacheHit ? 'HIT' : 'LIVE'}
+                        </span>
+                      </td>
+                      <td className="px-4 py-2.5 font-mono text-slate-400 tabular-nums">{l.dayKey}</td>
+                      <td className="px-4 py-2.5 text-right">
+                        <button
+                          type="button"
+                          onClick={() => void removeUsageLog(l.id)}
+                          className="rounded p-1 text-slate-400 hover:bg-rose-500/15 hover:text-rose-400"
+                          aria-label="Delete log"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                  {logs.length === 0 && (
+                    <tr>
+                      <td colSpan={5} className="px-4 py-6 text-center text-xs text-slate-500">
+                        {language === 'bn' ? 'এখনো কোনো অডিট লগ নেই।' : 'No usage logs yet.'}
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section className="rounded-xl border border-[#1E293B] bg-[#111824] p-5 lg:col-span-5">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="flex items-center gap-2 font-display text-sm font-bold text-slate-100">
+                <FileText className="h-4 w-4 text-rose-400" />
+                {language === 'bn' ? 'সেভ করা লেসন মডারেশন' : 'Saved Lessons Moderation'}
+              </h2>
+              <span className="font-mono text-xs text-slate-400 tabular-nums">{allSavedLessons.length}</span>
+            </div>
+            <div className="mt-3 max-h-72 space-y-2 overflow-y-auto pr-0.5">
+              {allSavedLessons.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex items-center justify-between gap-2 rounded-lg border border-[#1E293B] bg-[#0B111A] px-3 py-2 text-sm"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-semibold text-slate-100">{item.title}</p>
+                    <p className="truncate font-mono text-[11px] text-slate-400">
+                      {item.subjectTag} · {item.stepCount} steps · uid:{item.ownerId.slice(0, 8)}
+                    </p>
+                  </div>
                   <button
                     type="button"
-                    onClick={() => void removeCoAdmin(a.uid)}
-                    className="rounded p-1 text-[var(--ink-faint)] hover:bg-[var(--crimson-soft)] hover:text-[var(--crimson)]"
-                    aria-label="Revoke admin"
+                    onClick={() => void removeStudentSavedLesson(item.id)}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-rose-500/40 bg-rose-500/10 px-2.5 py-1 text-xs font-semibold text-rose-300 hover:bg-rose-500/20"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
+                    <span>{language === 'bn' ? 'মুছুন' : 'Delete'}</span>
                   </button>
-                )}
-              </div>
-            ))}
-          </div>
-        </section>
-      </div>
-
-      {/* Global Shared Cache Library (0 API cost) */}
-      <section className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface)] p-6 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="flex items-center gap-2 font-display text-base font-bold text-[var(--ink)]">
-              <Database className="h-4 w-4 text-[var(--sage)]" />
-              {language === 'bn'
-                ? 'শেয়ার্ড ক্যাশ লাইব্রেরি (সবার জন্য ০ API খরচ)'
-                : 'Shared Curriculum Cache (0 API Cost)'}
-            </h2>
-            <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
-              {language === 'bn'
-                ? 'একজন শিক্ষার্থী কোনো প্রশ্ন করলে তা এখানে সংরক্ষিত থাকে — পরের যেকোনো শিক্ষার্থী একই বা কাছাকাছি প্রশ্ন করলে বিনামূল্যে ক্যাশ থেকে পায়।'
-                : 'Lessons generated once are shared across all students with zero Gemini API calls.'}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative w-52">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ink-faint)]" />
-              <input
-                type="text"
-                value={cacheQuery}
-                onChange={(e) => setCacheQuery(e.target.value)}
-                placeholder={language === 'bn' ? 'ক্যাশ প্রশ্ন খুঁজুন...' : 'Search cached topics...'}
-                className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface-subtle)] py-1.5 pr-3 pl-8 text-xs text-[var(--ink)] placeholder:text-[var(--ink-faint)] focus:border-[var(--crimson)] focus:outline-none"
-              />
-            </div>
-            <span className="rounded-md bg-[var(--sage-soft)] px-2.5 py-1 font-mono text-xs font-bold text-[var(--sage-badge-ink)]">
-              {sharedCacheRows.length} {language === 'bn' ? 'টি ক্যাশড' : 'CACHED'}
-            </span>
-          </div>
-        </div>
-        <div className="mt-3 grid max-h-64 grid-cols-1 gap-2 overflow-y-auto md:grid-cols-2">
-          {filteredCacheRows.map((item) => (
-            <div
-              key={item.id}
-              className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3.5 py-2.5 text-sm"
-            >
-              <div className="min-w-0 flex-1">
-                <p className="truncate font-semibold text-[var(--ink)]">{item.title || item.question}</p>
-                <p className="truncate font-mono text-[11px] text-[var(--ink-faint)]">
-                  {item.subjectTag} · {item.language.toUpperCase()} · {item.question}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => void removeSharedCacheEntry(item.id)}
-                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[var(--crimson-border)] bg-[var(--crimson-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--crimson)] hover:opacity-90"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                <span>{language === 'bn' ? 'মুছুন' : 'Delete'}</span>
-              </button>
-            </div>
-          ))}
-          {filteredCacheRows.length === 0 && (
-            <p className="py-3 text-xs text-[var(--ink-faint)]">
-              {language === 'bn'
-                ? 'এই নামে কোনো ক্যাশড লেসন পাওয়া যায়নি বা এখনো নতুন প্রশ্ন তৈরি হয়নি।'
-                : 'No matching cached lessons yet.'}
-            </p>
-          )}
-        </div>
-      </section>
-
-      {/* Audit Logs */}
-      <section className="overflow-hidden rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface)] shadow-sm">
-        <div className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-6 py-4">
-          <h2 className="font-display text-base font-bold text-[var(--ink)]">
-            {language === 'bn' ? 'সাম্প্রতিক ব্যবহারের অডিট লগ' : 'Recent Usage Audit Logs'}
-          </h2>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-[var(--surface-muted)] font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--ink-faint)]">
-              <tr>
-                <th className="px-5 py-2.5">{language === 'bn' ? 'বিষয় / প্রশ্ন' : 'Topic'}</th>
-                <th className="px-5 py-2.5">{language === 'bn' ? 'অ্যাকশন' : 'Action'}</th>
-                <th className="px-5 py-2.5">{language === 'bn' ? 'ক্যাশ' : 'Cache'}</th>
-                <th className="px-5 py-2.5">{language === 'bn' ? 'তারিখ' : 'Date'}</th>
-                <th className="px-5 py-2.5 text-right">{language === 'bn' ? 'মুছুন' : 'Del'}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--border-hairline)]">
-              {logs.slice(0, 25).map((l) => (
-                <tr key={l.id}>
-                  <td className="max-w-[280px] truncate px-5 py-2.5 font-medium text-[var(--ink)]">{l.topic}</td>
-                  <td className="px-5 py-2.5 font-mono text-[var(--ink-muted)]">{l.action}</td>
-                  <td className="px-5 py-2.5">
-                    <span
-                      className={`rounded px-2 py-0.5 font-mono text-[10px] font-bold ${
-                        l.cacheHit
-                          ? 'bg-[var(--sage-soft)] text-[var(--sage-badge-ink)]'
-                          : 'bg-[var(--crimson-soft)] text-[var(--crimson)]'
-                      }`}
-                    >
-                      {l.cacheHit ? 'HIT' : 'LIVE'}
-                    </span>
-                  </td>
-                  <td className="px-5 py-2.5 font-mono text-[var(--ink-faint)]">{l.dayKey}</td>
-                  <td className="px-5 py-2.5 text-right">
-                    <button
-                      type="button"
-                      onClick={() => void removeUsageLog(l.id)}
-                      className="rounded p-1 text-[var(--ink-faint)] hover:bg-[var(--crimson-soft)] hover:text-[var(--crimson)]"
-                      aria-label="Delete log"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </td>
-                </tr>
+                </div>
               ))}
-            </tbody>
-          </table>
+              {allSavedLessons.length === 0 && (
+                <p className="py-4 text-xs text-slate-500">
+                  {language === 'bn' ? 'ক্লাউডে কোনো সেভ করা লেসন নেই।' : 'No cloud saved lessons yet.'}
+                </p>
+              )}
+            </div>
+          </section>
         </div>
-      </section>
+      )}
     </div>
   );
 }

@@ -12,6 +12,7 @@ import {
   parseApiKeyPool,
   type TaskKind,
 } from './functions/lib/keyRouter.ts';
+import { createRuntimeTelemetry, extractTokenUsage } from './functions/lib/telemetry.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
@@ -195,6 +196,16 @@ type KeyClientEntry = {
   ttsBlockedUntil: number;
 };
 
+function getEnvKeyNames(): string[] {
+  const names: string[] = [];
+  for (const key of Object.keys(process.env)) {
+    if (/^GEMINI_API_KEYS?(?:_\d+)?$/i.test(key) && typeof process.env[key] === 'string' && process.env[key]!.trim().length > 0) {
+      names.push(key);
+    }
+  }
+  return names.sort();
+}
+
 function loadApiKeyPool() {
   const rawValues: (string | undefined)[] = [process.env.GEMINI_API_KEY, process.env.GEMINI_API_KEYS];
   for (let i = 2; i <= 20; i++) {
@@ -203,8 +214,16 @@ function loadApiKeyPool() {
   for (let i = 2; i <= 50; i++) {
     rawValues.push(process.env[`GEMINI_API_KEY_${i}`]);
   }
+  for (const name of getEnvKeyNames()) {
+    const v = process.env[name];
+    if (v && !rawValues.includes(v)) {
+      rawValues.push(v);
+    }
+  }
   return parseApiKeyPool(rawValues, 2000);
 }
+
+const serverTelemetry = createRuntimeTelemetry();
 
 const keyPool: KeyClientEntry[] = loadApiKeyPool().map((parsed) => ({
   key: parsed.key,
@@ -248,7 +267,8 @@ function normalizeServerCacheKey(language: string, prompt: string): string {
 
 async function runWithMainKeyFailover<T extends { output_text?: string }>(
   fn: (client: GoogleGenAI, model: string, generationConfig?: { thinking_level: 'low' | 'medium' | 'minimal' }) => Promise<T>,
-  task: TaskKind = 'teach'
+  task: TaskKind = 'teach',
+  endpoint = '/api/teach'
 ): Promise<T> {
   if (keyPool.length === 0) {
     throw new Error('GEMINI_API_KEY is not configured.');
@@ -281,14 +301,30 @@ async function runWithMainKeyFailover<T extends { output_text?: string }>(
       tierAttempts++;
       totalAttempts++;
       const genConfig = tier.thinkingLevel ? { thinking_level: tier.thinkingLevel } : undefined;
+      const callStart = Date.now();
       try {
         const res = await fn(entry.main, tier.model, genConfig);
-        if (res.output_text?.trim()) {
+        const latencyMs = Date.now() - callStart;
+        const hasText = Boolean(res.output_text?.trim());
+        serverTelemetry.recordModelCall({
+          model: tier.model,
+          endpoint,
+          ok: hasText,
+          latencyMs,
+          usage: extractTokenUsage(res),
+        });
+        if (hasText) {
           return res;
         }
         entry.cooldownByModel.set(tier.model, Date.now() + 30_000);
         lastErr = new Error(`Empty output from ${tier.model}`);
       } catch (err: unknown) {
+        serverTelemetry.recordModelCall({
+          model: tier.model,
+          endpoint,
+          ok: false,
+          latencyMs: Date.now() - callStart,
+        });
         lastErr = err;
         const msg = err instanceof Error ? err.message : '';
         const statusMatch = msg.match(/\b(400|401|403|404|429|500|502|503|504)\b/);
@@ -311,7 +347,26 @@ async function runWithMainKeyFailover<T extends { output_text?: string }>(
   if (!attemptedAny) {
     const fallbackTier = tiers[0];
     const genConfig = fallbackTier.thinkingLevel ? { thinking_level: fallbackTier.thinkingLevel } : undefined;
-    return fn(keyPool[cursor % keyPool.length].main, fallbackTier.model, genConfig);
+    const callStart = Date.now();
+    try {
+      const res = await fn(keyPool[cursor % keyPool.length].main, fallbackTier.model, genConfig);
+      serverTelemetry.recordModelCall({
+        model: fallbackTier.model,
+        endpoint,
+        ok: Boolean(res.output_text?.trim()),
+        latencyMs: Date.now() - callStart,
+        usage: extractTokenUsage(res),
+      });
+      return res;
+    } catch (err: unknown) {
+      serverTelemetry.recordModelCall({
+        model: fallbackTier.model,
+        endpoint,
+        ok: false,
+        latencyMs: Date.now() - callStart,
+      });
+      throw err;
+    }
   }
   throw lastErr;
 }
@@ -430,12 +485,25 @@ async function startServer() {
   });
 
   app.get('/api/health', (_req: Request, res: Response) => {
+    const now = Date.now();
+    const snap = serverTelemetry.getSnapshot({
+      totalKeys: keyPool.length,
+      countReadyKeysForModel: (model) => {
+        if (model === 'gemini-3.8-flash-lite-tts') {
+          return keyPool.filter((e) => e.ttsBlockedUntil <= now).length;
+        }
+        return keyPool.filter((e) => (e.cooldownByModel.get(model) || 0) <= now).length;
+      },
+    });
     res.json({
       ok: true,
       hasApiKey: keyPool.length > 0,
       keyPoolSize: keyPool.length,
+      envKeyNames: getEnvKeyNames(),
       modelPool: getModelTiersForTask('sketch').map((t) => t.model),
       dailyLimit: DAILY_GEN_LIMIT > 0 ? DAILY_GEN_LIMIT : null,
+      runtime: 'node-express',
+      telemetry: snap,
     });
   });
 
@@ -566,7 +634,8 @@ async function startServer() {
               schema: TUTOR_RESPONSE_SCHEMA,
             },
           }),
-        'teach'
+        'teach',
+        '/api/teach'
       );
       const updatedDaily = checkDailyQuota(identity, true);
       res.setHeader('X-DailyLimit-Remaining', String(updatedDaily.remaining));
@@ -735,6 +804,7 @@ async function startServer() {
         // Refresh LRU order — cache hits do NOT consume quota or rate limit
         videoLessonCache.delete(cacheKey);
         videoLessonCache.set(cacheKey, hit);
+        serverTelemetry.recordCacheHit('/api/generate-lesson-video', 1);
         res.json({ ...hit, cached: true });
         return;
       }
@@ -804,7 +874,8 @@ async function startServer() {
               schema: VIDEO_LESSON_SCHEMA,
             },
           }),
-        'video'
+        'video',
+        '/api/generate-lesson-video'
       );
 
       const rawText = interaction.output_text?.trim();
@@ -977,6 +1048,7 @@ async function startServer() {
         const hit = sketchCache.get(cacheKey)!;
         sketchCache.delete(cacheKey);
         sketchCache.set(cacheKey, hit);
+        serverTelemetry.recordCacheHit('/api/generate-live-sketch', 1);
         res.json({ ...hit, cached: true });
         return;
       }
@@ -1059,7 +1131,8 @@ async function startServer() {
               schema: LIVE_SKETCH_SCHEMA,
             },
           }),
-        'sketch'
+        'sketch',
+        '/api/generate-live-sketch'
       );
 
       const rawText = interaction.output_text?.trim();
@@ -1257,6 +1330,7 @@ async function startServer() {
       const cacheKey = `${forceStandard ? 'std' : 'hd'}:${langCode}:${safeVoice}:${cleanText}`;
       const cached = ttsRichCache.get(cacheKey);
       if (cached) {
+        serverTelemetry.recordCacheHit('/api/tts-speech', 1);
         res.json({
           audioBase64: cached.audioData,
           mimeType: cached.mimeType,
@@ -1280,6 +1354,7 @@ async function startServer() {
           const stylePrompt = VOICE_STYLE_MAP[safeVoice]?.[langKey] ?? VOICE_STYLE_MAP.Kore[langKey];
 
           for (const entry of availableTtsEntries) {
+            const ttsStart = Date.now();
             try {
               const geminiPromise = entry.audio.interactions
                 .create({
@@ -1328,6 +1403,13 @@ async function startServer() {
               ]);
 
               const audioData = interaction.output_audio?.data;
+              serverTelemetry.recordModelCall({
+                model: 'gemini-3.8-flash-lite-tts',
+                endpoint: '/api/tts-speech',
+                ok: Boolean(audioData),
+                latencyMs: Date.now() - ttsStart,
+                usage: extractTokenUsage(interaction),
+              });
               if (audioData) {
                 return {
                   audioData,
@@ -1336,13 +1418,27 @@ async function startServer() {
                 };
               }
             } catch {
+              serverTelemetry.recordModelCall({
+                model: 'gemini-3.8-flash-lite-tts',
+                endpoint: '/api/tts-speech',
+                ok: false,
+                latencyMs: Date.now() - ttsStart,
+              });
               // Try next available key or fall back cleanly to standard MP3
             }
           }
         }
 
         // 2. Reliable Bengali/English MP3 fallback
-        return fetchStandardTtsMp3(cleanText, langKey);
+        const stdStart = Date.now();
+        const stdRes = await fetchStandardTtsMp3(cleanText, langKey);
+        serverTelemetry.recordModelCall({
+          model: 'standard-mp3',
+          endpoint: '/api/tts-speech',
+          ok: Boolean(stdRes),
+          latencyMs: Date.now() - stdStart,
+        });
+        return stdRes;
       };
 
       let promise = ttsInflight.get(cacheKey);
