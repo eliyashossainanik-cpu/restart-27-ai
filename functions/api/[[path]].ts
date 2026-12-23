@@ -138,10 +138,43 @@ function sanitizeBase64Image(dataUrl?: unknown): { mimeType: string; data: strin
   return { mimeType: match[1], data: match[2] };
 }
 
-function extractInteractionText(payload: Record<string, unknown>): string {
+export function extractInteractionText(payload: Record<string, unknown>): string {
   if (typeof payload.output_text === 'string' && payload.output_text.trim()) {
     return payload.output_text.trim();
   }
+
+  // Raw REST v1beta/interactions returns chronological `steps[]` with `model_output` content blocks
+  const steps = Array.isArray(payload.steps) ? payload.steps : [];
+  if (steps.length > 0) {
+    const trailingParts: string[] = [];
+    for (let i = steps.length - 1; i >= 0; i--) {
+      const step = steps[i];
+      if (!step || typeof step !== 'object') continue;
+      const stepRec = step as Record<string, unknown>;
+      if (stepRec.type === 'model_output') {
+        const content = Array.isArray(stepRec.content) ? stepRec.content : [];
+        const stepTexts: string[] = [];
+        for (const item of content) {
+          if (item && typeof item === 'object') {
+            const c = item as Record<string, unknown>;
+            if (c.type === 'text' && typeof c.text === 'string' && c.text.trim()) {
+              stepTexts.push(c.text.trim());
+            }
+          }
+        }
+        if (stepTexts.length > 0) {
+          trailingParts.unshift(stepTexts.join('\n'));
+          continue;
+        }
+      }
+      if (trailingParts.length > 0) break;
+    }
+    if (trailingParts.length > 0) {
+      return trailingParts.join('\n').trim();
+    }
+  }
+
+  // Legacy fallback shape
   const outputs = Array.isArray(payload.outputs) ? payload.outputs : [];
   for (const item of outputs) {
     if (item && typeof item === 'object') {
@@ -154,7 +187,7 @@ function extractInteractionText(payload: Record<string, unknown>): string {
   return '';
 }
 
-function extractInteractionAudio(payload: Record<string, unknown>): { data: string; mimeType: string } | null {
+export function extractInteractionAudio(payload: Record<string, unknown>): { data: string; mimeType: string } | null {
   const outAudio = payload.output_audio as Record<string, unknown> | undefined;
   if (outAudio && typeof outAudio.data === 'string' && outAudio.data) {
     return {
@@ -162,6 +195,30 @@ function extractInteractionAudio(payload: Record<string, unknown>): { data: stri
       mimeType: typeof outAudio.mime_type === 'string' ? outAudio.mime_type : 'audio/wav',
     };
   }
+
+  // Raw REST v1beta/interactions returns audio inside `steps[].content[]`
+  const steps = Array.isArray(payload.steps) ? payload.steps : [];
+  for (let i = steps.length - 1; i >= 0; i--) {
+    const step = steps[i];
+    if (!step || typeof step !== 'object') continue;
+    const stepRec = step as Record<string, unknown>;
+    if (stepRec.type !== 'model_output') continue;
+    const content = Array.isArray(stepRec.content) ? stepRec.content : [];
+    for (let j = content.length - 1; j >= 0; j--) {
+      const item = content[j];
+      if (item && typeof item === 'object') {
+        const c = item as Record<string, unknown>;
+        if (c.type === 'audio' && typeof c.data === 'string' && c.data) {
+          return {
+            data: c.data,
+            mimeType: typeof c.mime_type === 'string' ? c.mime_type : 'audio/wav',
+          };
+        }
+      }
+    }
+  }
+
+  // Legacy fallback shape
   const outputs = Array.isArray(payload.outputs) ? payload.outputs : [];
   for (const item of outputs) {
     if (item && typeof item === 'object') {
@@ -175,6 +232,23 @@ function extractInteractionAudio(payload: Record<string, unknown>): { data: stri
     }
   }
   return null;
+}
+
+export function parseJsonSafe(rawText: string): Record<string, unknown> | null {
+  const cleaned = rawText
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  if (!cleaned) return null;
+  try {
+    const parsed: unknown = JSON.parse(cleaned);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 function arrayBufferToBase64(buffer: ArrayBuffer): string {
@@ -352,11 +426,12 @@ async function callGeminiWithFailover(
 
   let attemptedAny = false;
   let totalAttempts = 0;
-  const maxTotalAttempts = 18;
-  const maxPerTier = 8;
+  const maxTotalAttempts = 9;
+  const maxPerTier = 3;
+  const deadlineMs = Date.now() + 50_000;
 
   for (const tier of tiers) {
-    if (totalAttempts >= maxTotalAttempts) break;
+    if (totalAttempts >= maxTotalAttempts || Date.now() >= deadlineMs) break;
     const readyEntries = orderKeysForTier(
       keys,
       tier.model,
@@ -367,13 +442,15 @@ async function callGeminiWithFailover(
 
     let tierAttempts = 0;
     for (const entry of readyEntries) {
-      if (tierAttempts >= maxPerTier || totalAttempts >= maxTotalAttempts) break;
+      const remainingBudget = deadlineMs - Date.now();
+      if (tierAttempts >= maxPerTier || totalAttempts >= maxTotalAttempts || remainingBudget < 4000) break;
       attemptedAny = true;
       tierAttempts++;
       totalAttempts++;
       const genConfig = tier.thinkingLevel ? { thinking_level: tier.thinkingLevel } : undefined;
+      const callTimeout = Math.max(4000, Math.min(timeoutMs, remainingBudget));
       const callStart = Date.now();
-      const res = await callGeminiInteraction(entry.key, buildBody(tier.model, genConfig), timeoutMs);
+      const res = await callGeminiInteraction(entry.key, buildBody(tier.model, genConfig), callTimeout);
       const latencyMs = Date.now() - callStart;
       const hasOutput = res.ok && Boolean(extractInteractionText(res.data));
       telemetry.recordModelCall({
@@ -768,7 +845,8 @@ export async function handleApiRequest(
     const rawText = extractInteractionText(res.data);
     if (!rawText) return jsonResponse({ error: 'Empty tutor response.' }, 502);
 
-    const parsed = JSON.parse(rawText) as Record<string, unknown>;
+    const parsed = parseJsonSafe(rawText);
+    if (!parsed) return jsonResponse({ error: 'Invalid JSON tutor response.' }, 502);
     return jsonResponse({
       title: typeof parsed.title === 'string' ? parsed.title : cleanPrompt.slice(0, 60),
       reply: typeof parsed.reply === 'string' ? parsed.reply : '',
@@ -825,7 +903,8 @@ export async function handleApiRequest(
     if (!res.ok) return jsonResponse({ error: res.error }, res.status === 429 ? 429 : 500);
     const rawText = extractInteractionText(res.data);
     if (!rawText) return jsonResponse({ error: 'Empty video blueprint.' }, 502);
-    const parsed = JSON.parse(rawText) as Record<string, unknown>;
+    const parsed = parseJsonSafe(rawText);
+    if (!parsed) return jsonResponse({ error: 'Invalid JSON video blueprint.' }, 502);
     if (!hasContext) lruSet(videoCache, cacheKey, parsed, 40);
     return jsonResponse(parsed);
   }
@@ -877,7 +956,7 @@ export async function handleApiRequest(
         store: false,
         response_format: { type: 'text', mime_type: 'application/json', schema: LIVE_SKETCH_SCHEMA },
       }),
-      32000,
+      24000,
       'sketch',
       '/api/generate-live-sketch'
     );
@@ -885,7 +964,8 @@ export async function handleApiRequest(
     if (!res.ok) return jsonResponse({ error: res.error }, res.status === 429 ? 429 : 500);
     const rawText = extractInteractionText(res.data);
     if (!rawText) return jsonResponse({ error: 'Empty whiteboard sketch returned.' }, 502);
-    const parsed = JSON.parse(rawText) as Record<string, unknown>;
+    const parsed = parseJsonSafe(rawText);
+    if (!parsed) return jsonResponse({ error: 'Invalid JSON whiteboard sketch returned.' }, 502);
     if (!hasContext) lruSet(sketchCache, cacheKey, parsed, 80);
     return jsonResponse(parsed);
   }
