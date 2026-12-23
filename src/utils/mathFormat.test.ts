@@ -41,3 +41,15 @@ test('splitInlineMath splits mixed Bengali prose and $...$/$$...$$ math segments
     { type: 'text', value: ' হবে।', display: false },
   ]);
 });
+
+test('formulaToLatex repairs JSON-unescaped control characters like \\t in \\text and \\f in \\frac', () => {
+  assert.equal(
+    formulaToLatex('v_{\text{avg}} = \frac{\text{s}}{\text{t}}'),
+    'v_{\\text{avg}} = \\frac{\\text{s}}{\\text{t}}'
+  );
+  assert.equal(
+    formulaToLatex('P + \frac{1}{2}\rho v^2'),
+    'P + \\frac{1}{2}\\rho v^2'
+  );
+});
+

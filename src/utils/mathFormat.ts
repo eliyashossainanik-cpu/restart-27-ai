@@ -91,12 +91,27 @@ function wrapBengaliInText(input: string): string {
 }
 
 /**
+ * Repairs common JSON-unescaped LaTeX control sequences created when an LLM
+ * outputs a single backslash inside JSON (e.g. "\text" -> TAB+"ext", "\frac" -> FF+"rac", "\rho" -> CR+"ho").
+ */
+function repairJsonEscapedLatex(input: string): string {
+  return input
+    .replace(/\t(ext|imes|au|heta|o|an|riangle)/g, '\\t$1')
+    .replace(/\f(rac|orall|lat)/g, '\\f$1')
+    .replace(/\r(ho|ightarrow|ight|angle|m)/g, '\\r$1')
+    .replace(/[\u0008](eta|ar|egin|inom)/g, '\\b$1')
+    .replace(/(\{)\s+ext\{/g, '$1\\text{')
+    .replace(/(\s|^)ext\{/g, '$1\\text{');
+}
+
+/**
  * Converts either raw LaTeX or plain ASCII/Unicode AI formulas (like
  * `P + (1/2)*rho*v^2 = ধ্রুবক` or `m1*v1 + m2*v2 = m1*v1' + m2*v2'`)
  * into clean KaTeX-compatible LaTeX.
  */
 export function formulaToLatex(raw: string): string {
-  const trimmed = raw.trim().replace(/^\$\$?|\$\$?$/g, '').trim();
+  const repaired = repairJsonEscapedLatex(raw);
+  const trimmed = repaired.trim().replace(/^\$\$?|\$\$?$/g, '').trim();
   if (!trimmed) return '';
 
   // Already contains LaTeX commands: normalize Unicode symbols & wrap Bengali words

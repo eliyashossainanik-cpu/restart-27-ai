@@ -39,7 +39,9 @@ import {
   resolveLessonLabelCollisions,
 } from '../utils/liveSketchLogic';
 import { FormulaMath, MathInline } from './MathText';
+import { RichDiagramStage } from './RichDiagramStage';
 import { TeacherSlideView } from './TeacherSlideView';
+import { decideStepVisual } from '../utils/visualRouter';
 import {
   drawGraphPaperBackground,
   drawPenNib,
@@ -265,6 +267,10 @@ export function LiveSketchWindow({
   );
 
   const timeline = useMemo(() => computeStepTimeline(currentStep), [currentStep]);
+  const stepVisual = useMemo(
+    () => decideStepVisual(safeLesson, currentStep, safeStepIndex),
+    [safeLesson, currentStep, safeStepIndex]
+  );
   const staticStrokes = useMemo(
     () => getCumulativeStaticStrokes(safeLesson, safeStepIndex),
     [safeLesson, safeStepIndex]
@@ -919,13 +925,21 @@ export function LiveSketchWindow({
             <span className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[var(--caption-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--crimson)]">
               <Sparkles className="h-3.5 w-3.5" />
               <span>
-                {!isGenerating && (currentStep.visualMode === 'slide' || currentStep.strokes.length === 0)
+                {isGenerating
                   ? language === 'bn'
-                    ? 'লেকচার স্লাইড'
-                    : 'Lecture Slide'
-                  : language === 'bn'
-                    ? '২ডি ক্লাসরুম'
-                    : '2D Board'}
+                    ? 'প্রস্তুত হচ্ছে'
+                    : 'Creating'
+                  : stepVisual.mode === 'slide'
+                    ? language === 'bn'
+                      ? 'লেকচার স্লাইড'
+                      : 'Lecture Slide'
+                    : stepVisual.mode === 'rich_diagram'
+                      ? language === 'bn'
+                        ? 'বাস্তব চিত্র'
+                        : 'Illustration'
+                      : language === 'bn'
+                        ? '২ডি ক্লাসরুম'
+                        : '2D Board'}
               </span>
             </span>
             <div className="min-w-0">
@@ -1201,15 +1215,13 @@ export function LiveSketchWindow({
               </div>
             </div>
 
-            {/* Full-Width High-DPI 2D Drafting Canvas OR Teacher Lecture Slide */}
+            {/* Full-Width High-DPI 2D Drafting Canvas OR Rich Textbook Illustration OR Teacher Lecture Slide */}
             <div className="relative flex-1">
               <canvas
                 ref={canvasRef}
                 onClick={voiceStatus === 'blocked' ? handleUnblockAudio : undefined}
                 className={`${
-                  !isGenerating && (currentStep.visualMode === 'slide' || currentStep.strokes.length === 0)
-                    ? 'hidden'
-                    : 'block'
+                  !isGenerating && stepVisual.mode !== 'canvas_diagram' ? 'hidden' : 'block'
                 } w-full ${
                   isCanvasExpanded
                     ? 'h-[480px] sm:h-[580px] lg:h-[660px]'
@@ -1222,7 +1234,16 @@ export function LiveSketchWindow({
                 }
               />
 
-              {!isGenerating && (currentStep.visualMode === 'slide' || currentStep.strokes.length === 0) && (
+              {!isGenerating && stepVisual.mode === 'rich_diagram' && (
+                <RichDiagramStage
+                  diagramId={stepVisual.diagramId}
+                  language={language}
+                  dark={boardTheme === 'dark'}
+                  isExpanded={isCanvasExpanded}
+                />
+              )}
+
+              {!isGenerating && stepVisual.mode === 'slide' && (
                 <TeacherSlideView
                   step={currentStep}
                   stepIndex={safeStepIndex}
@@ -1230,6 +1251,7 @@ export function LiveSketchWindow({
                   subjectTag={safeLesson.subjectTag}
                   language={language}
                   isExpanded={isCanvasExpanded}
+                  slideKind={stepVisual.slideKind}
                 />
               )}
 

@@ -10,6 +10,7 @@ interface TeacherSlideViewProps {
   subjectTag: string;
   language: Language;
   isExpanded: boolean;
+  slideKind?: 'comparison' | 'formula' | 'concept';
 }
 
 export function TeacherSlideView({
@@ -19,6 +20,7 @@ export function TeacherSlideView({
   subjectTag,
   language,
   isExpanded,
+  slideKind = 'concept',
 }: TeacherSlideViewProps) {
   const rawPoints =
     step.slidePoints && step.slidePoints.length > 0
@@ -59,7 +61,19 @@ export function TeacherSlideView({
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-3">
           <div className="flex items-center gap-2 text-xs font-semibold text-[var(--crimson)]">
             <BookOpen className="h-3.5 w-3.5" />
-            <span>{language === 'bn' ? 'লেকচার স্লাইড' : 'Lecture Slide'}</span>
+            <span>
+              {slideKind === 'comparison'
+                ? language === 'bn'
+                  ? 'তুলনামূলক বিশ্লেষণ'
+                  : 'Comparison Slide'
+                : slideKind === 'formula'
+                  ? language === 'bn'
+                    ? 'সূত্র ও ব্যাখ্যা'
+                    : 'Formula Breakdown'
+                  : language === 'bn'
+                    ? 'লেকচার স্লাইড'
+                    : 'Lecture Slide'}
+            </span>
             {subjectTag ? (
               <>
                 <span className="text-[var(--ink-faint)]">·</span>
