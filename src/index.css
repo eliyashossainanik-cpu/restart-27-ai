@@ -184,3 +184,18 @@ input[type="range"].studio-slider::-moz-range-thumb {
     animation: none;
   }
 }
+
+/* KaTeX typography synced with theme colors and Bengali text */
+.restart-katex .katex {
+  font-size: 1.04em;
+  color: inherit;
+}
+
+.restart-katex .katex .text {
+  font-family: "Hind Siliguri", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+}
+
+.restart-katex .katex-display {
+  margin: 0.25rem 0;
+}
+

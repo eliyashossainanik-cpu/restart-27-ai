@@ -653,17 +653,43 @@ const LIVE_SKETCH_SCHEMA = {
           formula: { type: 'string' },
           teacherTip: { type: 'string' },
           clearPrevious: { type: 'boolean' },
+          visualMode: {
+            type: 'string',
+            description:
+              'Use "diagram" ONLY when the step can be drawn as a realistic, recognizable multi-part physical illustration (e.g. cricket bat & ball, rocket, heart, circuit, orbit, airfoil, wave, lens). Use "slide" for abstract concepts, laws, definitions, comparisons, math derivations, history, grammar, or steps that cannot be drawn cleanly as a physical picture.',
+          },
+          slideSubtitle: {
+            type: 'string',
+            description: 'Optional concise 1-line subtitle when visualMode is "slide"',
+          },
+          slidePoints: {
+            type: 'array',
+            items: { type: 'string' },
+            description: '3 to 4 crisp, structured teacher lecture bullet points when visualMode is "slide"',
+          },
+          slideHighlight: {
+            type: 'string',
+            description: 'Optional key takeaway callout when visualMode is "slide"',
+          },
           strokes: {
             type: 'array',
+            description:
+              'When visualMode is "slide", leave strokes as []. When visualMode is "diagram", draw 8 to 14 realistic, textbook-quality multi-part vector strokes in 900x580 space (smooth curved SVG paths, layered shading fills, internal structural details — NEVER crude bare rectangle/circle placeholders!). ALWAYS include 1 or 2 strokes with kind:"label" AND matching-color leader arrows pointing to exact parts! Left labels: arrow x1:220,y1:Y -> target, label x:206,y:Y,align:"right". Right labels: arrow x1:680,y1:Y -> target, label x:694,y:Y,align:"left".',
             items: {
               type: 'object',
               properties: {
                 id: { type: 'string' },
-                kind: { type: 'string' },
-                color: { type: 'string' },
-                fill: { type: 'string' },
+                kind: {
+                  type: 'string',
+                  description: 'MUST be one of: line | arrow | rect | circle | ellipse | polyline | polygon | curve | path | label',
+                },
+                color: {
+                  type: 'string',
+                  description: 'Semantic hex ink: #1D4ED8 (main frame), #0284C7 (water/sky/orbit), #B45309 (energy/fuel/sun), #DC2626 (force/heat/blood), #9D174D (core/chamber), #15803D (thrust/land/output), #7C3AED (waves/field), #1E293B (text)',
+                },
+                fill: { type: 'string', description: 'Soft translucent fill like rgba(29,78,216,0.12)' },
                 dashed: { type: 'boolean' },
-                flow: { type: 'boolean' },
+                flow: { type: 'boolean', description: 'True to animate moving dashes along orbits, waves, or force arrows' },
                 strokeWidth: { type: 'number' },
                 x1: { type: 'number' },
                 y1: { type: 'number' },
@@ -671,18 +697,18 @@ const LIVE_SKETCH_SCHEMA = {
                 y2: { type: 'number' },
                 cx: { type: 'number' },
                 cy: { type: 'number' },
-                x: { type: 'number' },
-                y: { type: 'number' },
+                x: { type: 'number', description: 'Left x for rect, or text anchor x for kind:"label"' },
+                y: { type: 'number', description: 'Top y for rect, or text baseline y for kind:"label"' },
                 width: { type: 'number' },
                 height: { type: 'number' },
                 rx: { type: 'number' },
                 r: { type: 'number' },
                 ry: { type: 'number' },
                 points: { type: 'array', items: { type: 'array', items: { type: 'number' } } },
-                d: { type: 'string' },
-                text: { type: 'string' },
-                fontSize: { type: 'number' },
-                align: { type: 'string' },
+                d: { type: 'string', description: 'Valid SVG path string (M, L, Q, C, H, V, Z) inside 900x580' },
+                text: { type: 'string', description: 'REQUIRED when kind:"label" — short 1-3 word part name in response language' },
+                fontSize: { type: 'number', description: '13 to 18 for kind:"label"' },
+                align: { type: 'string', description: 'left | center | right (required for kind:"label")' },
               },
               required: ['id', 'kind', 'color'],
             },
@@ -970,10 +996,20 @@ export async function handleApiRequest(
     const langLabel = language === 'bn' ? 'Bengali (বাংলা)' : 'English';
     const contextText = hasContext ? `\n\nStudent notes/context:\n${String(body.studyContext).trim().slice(0, 3500)}` : '';
     const systemInstruction = [
-      `You are RESTART AI — a beloved, crystal-clear Bangladeshi master classroom teacher.`,
-      `Respond STRICTLY in ${langLabel} for all text. Keep math formulas symbolic.`,
-      `Textbook-quality 2D whiteboard layout (spacious 900x580, NO 3D): LEFT margin labels (x:24..210, align:'right'), CENTER rich layered illustration (x:265..635, y:65..495), RIGHT margin labels (x:690..876, align:'left'). Every leader arrow (left x1:220, right x1:680) MUST have its matching-color label at the exact tail y=arrow.y1 (x:206 align:'right' or x:694 align:'left'), and motion arrows must have their label directly adjacent above/below—NEVER over center shapes! Max 2 labels per step, spaced >=52px vertically. Horizontal orbits (r > ry). Set clearPrevious: true in step 4 or 5 if cumulative labels exceed 6.`,
-      `Include 5 sequential teacher steps with captionBeats, keyConcept, detailText, exampleText, teacherTip, formula, and strokes.`,
+      `You are RESTART AI — a beloved, crystal-clear Bangladeshi master classroom teacher & textbook illustrator.`,
+      `Respond STRICTLY in ${langLabel} for all text (titles, stepTitle, captionBeats, keyConcept, detailText, exampleText, teacherTip, diagram labels, slidePoints, summary, noteBullets, formula meanings, flashcards).`,
+      `Write all math formulas in clean LaTeX syntax (e.g. "P + \\frac{1}{2}\\rho v^2 = \\text{ধ্রুবক}", "m_1 v_1 + m_2 v_2 = m_1 v_1' + m_2 v_2'", "\\Sigma p_{\\text{initial}} = \\Sigma p_{\\text{final}}").`,
+      `VISUAL MODE RULE (CHOOSE PER STEP):`,
+      `- Set visualMode: "diagram" ONLY for steps that can be drawn as a realistic, recognizable physical object or mechanism (e.g., rocket, satellite, heart, atom, circuit, cricket bat & ball, airfoil, rain cycle, lens, pendulum).`,
+      `- Set visualMode: "slide" (with strokes: [], plus slideSubtitle, 3-4 concise slidePoints, formula, slideHighlight) for abstract concepts, definitions, laws, math derivations, comparisons, history, grammar, economics, or anything that looks awkward/meaningless as a drawing!`,
+      `REALISTIC TEXTBOOK 2D DRAWING RULE (when visualMode is "diagram", canvas 900x580):`,
+      `- NEVER draw lazy single-rect or single-circle placeholder shapes! Build recognizable, real-life silhouettes with 8 to 14 strokes combining smooth curved SVG paths (kind:"path" with C/Q curves), layered translucent fills (rgba), internal details, seams, ribs, chambers, fins, or curved streamlines.`,
+      `- Example quality bar: A cricket bat has a tapered handle, horizontal grip stripes, curved shoulders, wide contoured blade, center spine line, and soft wood fill; a cricket ball has a curved leather seam stitch and specular highlight arc; an airplane wing has a true cambered airfoil path with smooth airflow lines above/below; a heart has curved chambers, aorta, and labeled vessels.`,
+      `CRITICAL DIAGRAM LABELING RULE (when visualMode is "diagram"): EVERY diagram step MUST include 1 or 2 strokes with kind: "label" (NEVER use kind: "text"!) AND a matching-color leader arrow pointing from the label tail to the exact part inside the center illustration (x:265..635, y:65..495).`,
+      `LEFT margin labels: arrow x1:220, y1:Y -> targetX,targetY; label kind:"label", x:206, y:Y, align:"right", text:"অংশের নাম", fontSize:15, matching color.`,
+      `RIGHT margin labels: arrow x1:680, y1:Y -> targetX,targetY; label kind:"label", x:694, y:Y, align:"left", text:"অংশের নাম", fontSize:15, matching color.`,
+      `Space cumulative labels vertically >=52px apart so they NEVER overlap. Horizontal orbits (r > ry). Set clearPrevious: true in step 4 or 5 if cumulative labels exceed 6.`,
+      `Include 5 sequential teacher steps with visualMode, captionBeats, keyConcept, detailText, exampleText, teacherTip, formula, and either realistic strokes ("diagram") or structured slidePoints ("slide").`,
     ].join(' ');
 
     const res = await callGeminiWithFailover(

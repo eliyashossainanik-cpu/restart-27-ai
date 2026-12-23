@@ -38,6 +38,8 @@ import {
   getCumulativeStaticStrokes,
   resolveLessonLabelCollisions,
 } from '../utils/liveSketchLogic';
+import { FormulaMath, MathInline } from './MathText';
+import { TeacherSlideView } from './TeacherSlideView';
 import {
   drawGraphPaperBackground,
   drawPenNib,
@@ -916,20 +918,25 @@ export function LiveSketchWindow({
             )}
             <span className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[var(--caption-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--crimson)]">
               <Sparkles className="h-3.5 w-3.5" />
-              <span>{language === 'bn' ? '২ডি ক্লাসরুম' : '2D Board'}</span>
+              <span>
+                {!isGenerating && (currentStep.visualMode === 'slide' || currentStep.strokes.length === 0)
+                  ? language === 'bn'
+                    ? 'লেকচার স্লাইড'
+                    : 'Lecture Slide'
+                  : language === 'bn'
+                    ? '২ডি ক্লাসরুম'
+                    : '2D Board'}
+              </span>
             </span>
             <div className="min-w-0">
               <h1 className="truncate text-base sm:text-lg font-bold text-[var(--ink)]">
                 {isGenerating
-                  ? pendingQuestion?.trim() ||
-                    (language === 'bn' ? 'নতুন ২ডি লেসন তৈরি হচ্ছে...' : 'Preparing new 2D lesson...')
+                  ? pendingQuestion?.trim() || 'Creating your lesson...'
                   : safeLesson.title}
               </h1>
               <p className="truncate text-xs text-[var(--ink-muted)]">
                 {isGenerating
-                  ? language === 'bn'
-                    ? 'RESTART AI · ধাপে ধাপে ২ডি চিত্র ও ব্যাখ্যা সাজানো হচ্ছে...'
-                    : 'RESTART AI · Crafting step-by-step 2D diagram & lesson...'
+                  ? 'RESTART AI · Preparing your lesson...'
                   : `${safeLesson.subjectTag} · ${currentStep.stepTitle}`}
               </p>
             </div>
@@ -1108,9 +1115,10 @@ export function LiveSketchWindow({
                   <>
                     {currentStep.formula ? (
                       <>
-                        <span className="font-mono font-semibold text-blue-700 dark:text-blue-400">
-                          {currentStep.formula}
-                        </span>
+                        <FormulaMath
+                          expression={currentStep.formula}
+                          className="text-[13px] font-semibold text-blue-700 dark:text-blue-400"
+                        />
                         <span className="text-[var(--ink-faint)]">·</span>
                       </>
                     ) : null}
@@ -1193,29 +1201,53 @@ export function LiveSketchWindow({
               </div>
             </div>
 
-            {/* Full-Width High-DPI 2D Drafting Canvas */}
+            {/* Full-Width High-DPI 2D Drafting Canvas OR Teacher Lecture Slide */}
             <div className="relative flex-1">
               <canvas
                 ref={canvasRef}
                 onClick={voiceStatus === 'blocked' ? handleUnblockAudio : undefined}
-                className={`block w-full ${
+                className={`${
+                  !isGenerating && (currentStep.visualMode === 'slide' || currentStep.strokes.length === 0)
+                    ? 'hidden'
+                    : 'block'
+                } w-full ${
                   isCanvasExpanded
                     ? 'h-[480px] sm:h-[580px] lg:h-[660px]'
                     : 'h-[420px] sm:h-[520px] lg:h-[580px] xl:h-[620px]'
                 }`}
                 aria-label={
                   isGenerating
-                    ? pendingQuestion?.trim() ||
-                      (language === 'bn' ? 'নতুন ২ডি লেসন তৈরি হচ্ছে...' : 'Preparing new 2D lesson...')
+                    ? pendingQuestion?.trim() || 'RESTART AI is creating your lesson...'
                     : safeLesson.title
                 }
               />
+
+              {!isGenerating && (currentStep.visualMode === 'slide' || currentStep.strokes.length === 0) && (
+                <TeacherSlideView
+                  step={currentStep}
+                  stepIndex={safeStepIndex}
+                  totalSteps={safeLesson.steps.length}
+                  subjectTag={safeLesson.subjectTag}
+                  language={language}
+                  isExpanded={isCanvasExpanded}
+                />
+              )}
+
+              {/* Subtle developer watermark */}
+              <a
+                href="https://eliyasha.netlify.app"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="absolute bottom-2 right-3 z-[5] select-none font-mono text-[10px] tracking-tight text-[var(--ink-faint)]/65 transition-colors hover:text-[var(--crimson)]"
+              >
+                Developed by Eliyas Hossain Anik · eliyasha.netlify.app
+              </a>
 
               {voiceEnabled && voiceStatus === 'blocked' && !isGenerating && (
                 <button
                   type="button"
                   onClick={handleUnblockAudio}
-                  className="absolute right-3 bottom-3 z-10 inline-flex items-center gap-1.5 rounded-lg bg-[var(--crimson)] px-3 py-2 text-xs font-semibold text-white shadow-md hover:bg-[var(--crimson-hover)]"
+                  className="absolute right-3 bottom-8 z-10 inline-flex items-center gap-1.5 rounded-lg bg-[var(--crimson)] px-3 py-2 text-xs font-semibold text-white shadow-md hover:bg-[var(--crimson-hover)]"
                 >
                   <Volume2 className="h-3.5 w-3.5" />
                   <span>{language === 'bn' ? 'ভয়েস শুনতে ট্যাপ করুন' : 'Tap to hear voice'}</span>
@@ -1223,12 +1255,13 @@ export function LiveSketchWindow({
               )}
 
               {isGenerating && (
-                <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-[var(--surface)]/92 px-4 text-center backdrop-blur-[2px]">
+                <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2.5 bg-[var(--surface)]/92 px-4 text-center backdrop-blur-[2px]">
                   <Loader2 className="h-8 w-8 animate-spin text-[var(--crimson)]" />
-                  <p className="text-sm font-semibold text-[var(--ink)]">
-                    {language === 'bn'
-                      ? 'RESTART AI শিক্ষকের মতো পরিষ্কার ২ডি চিত্র ও লেসন তৈরি করছে...'
-                      : 'RESTART AI is preparing your crisp 2D diagram lesson...'}
+                  <p className="text-[15px] font-semibold tracking-tight text-[var(--ink)]">
+                    RESTART AI is creating your lesson...
+                  </p>
+                  <p className="text-xs text-[var(--ink-muted)]">
+                    Preparing clear visuals, formulas, and voice narration
                   </p>
                 </div>
               )}
@@ -1304,7 +1337,11 @@ export function LiveSketchWindow({
                           {s.stepTitle}
                         </p>
                         <p className="mt-0.5 line-clamp-2 text-[11.5px] leading-relaxed text-[var(--ink-muted)]">
-                          {summaryText}
+                          {s.formula && !summaryText.includes('$') ? (
+                            <FormulaMath expression={s.formula} className="text-[11.5px] text-[var(--ink)]" />
+                          ) : (
+                            <MathInline text={summaryText} />
+                          )}
                         </p>
                       </div>
                     </button>
@@ -1324,12 +1361,23 @@ export function LiveSketchWindow({
                   </div>
                 )}
 
+                {currentStep.formula && (
+                  <div className="rounded-xl border border-blue-500/25 bg-blue-500/5 px-3 py-2.5 text-blue-700 dark:text-blue-300">
+                    <p className="text-[10.5px] font-bold uppercase tracking-wide opacity-80">
+                      {language === 'bn' ? 'মূল সূত্র' : 'Formula'}
+                    </p>
+                    <div className="mt-1 overflow-x-auto text-sm font-semibold">
+                      <FormulaMath expression={currentStep.formula} />
+                    </div>
+                  </div>
+                )}
+
                 <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface)] p-3">
                   <p className="text-[11px] font-bold text-[var(--ink-muted)]">
                     {language === 'bn' ? 'শিক্ষকের ব্যাখ্যা' : 'Teacher Explanation'}
                   </p>
                   <p className="mt-1 text-xs leading-relaxed text-[var(--ink)]">
-                    {currentStep.detailText || currentStep.noteText || fullStepNarration}
+                    <MathInline text={currentStep.detailText || currentStep.noteText || fullStepNarration} />
                   </p>
                 </div>
 
@@ -1400,7 +1448,7 @@ export function LiveSketchWindow({
                     : language === 'bn'
                       ? 'নতুন ২ডি লেসন তৈরি হচ্ছে...'
                       : 'Preparing new 2D lesson...'
-                  : activeCaption}
+                  : <MathInline text={activeCaption} />}
               </p>
               <span className="shrink-0 font-mono text-xs font-semibold text-[var(--ink-muted)] tabular-nums">
                 {isGenerating

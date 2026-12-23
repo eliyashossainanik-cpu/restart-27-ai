@@ -57,7 +57,7 @@ test('getCumulativeStaticStrokes respects clearPrevious flag', () => {
   assert.equal(getCumulativeStaticStrokes(lesson, 0).length, 0);
   assert.equal(getCumulativeStaticStrokes(lesson, 1).length, 1);
   assert.equal(getCumulativeStaticStrokes(lesson, 2).length, 0);
-  assert.equal(getCumulativeStaticStrokes(lesson, 3).length, 1);
+  assert.equal(getCumulativeStaticStrokes(lesson, 3).length, 3);
   assert.equal(getCumulativeStaticStrokes(lesson, 3)[0].id, 'c1');
 });
 
@@ -168,3 +168,76 @@ test('all SAMPLE_LIVE_SKETCHES remain well-anchored and overlap-free under resol
     assert.deepEqual(resolveLessonLabelCollisions(resolved), resolved, `${sample.id} idempotent`);
   }
 });
+
+test('sanitizeLiveSketchLesson normalizes label aliases and auto-labels unlabeled diagram steps', () => {
+  const lesson = sanitizeLiveSketchLesson(
+    {
+      title: 'ক্রিকেট ব্যাট ও বল',
+      steps: [
+        {
+          stepTitle: '১. ব্যাট ও বলের সংঘর্ষ',
+          captionBeats: ['ব্যাট বলে আঘাত করে।'],
+          strokes: [
+            { id: 'bat', kind: 'rect', x: 420, y: 210, width: 32, height: 150, color: '#B45309' },
+            { id: 'lbl', kind: 'text', cx: 520, cy: 240, label: 'ব্যাট', color: '#B45309' },
+          ],
+        },
+        {
+          stepTitle: '২. বলের গতিপথ',
+          captionBeats: ['বল দ্রুত ছুটে যায়।'],
+          strokes: [
+            { id: 'ball', kind: 'circle', cx: 360, cy: 280, r: 22, color: '#15803D' },
+          ],
+        },
+      ],
+    },
+    'ক্রিকেট ব্যাট ও বল',
+    'bn'
+  );
+
+  // Alias `kind: 'text'` + `label` + `cx/cy` normalizes cleanly to `kind: 'label'`
+  const aliased = lesson.steps[0].strokes.find((s) => s.id === 'lbl');
+  assert.ok(aliased);
+  assert.equal(aliased.kind, 'label');
+  assert.equal(aliased.text, 'ব্যাট');
+  assert.equal(aliased.x, 520);
+  assert.equal(aliased.y, 240);
+
+  // Unlabeled diagram step automatically gets a margin label + leader arrow
+  const step2 = lesson.steps[1];
+  const autoLabels = step2.strokes.filter((s) => s.kind === 'label');
+  const autoArrows = step2.strokes.filter((s) => s.kind === 'arrow');
+  assert.equal(autoLabels.length, 1);
+  assert.equal(autoLabels[0].text, 'বলের গতিপথ');
+  assert.equal(autoArrows.length, 1);
+});
+
+test('sanitizeLiveSketchLesson preserves teacher slide mode fields without auto-adding strokes', () => {
+  const lesson = sanitizeLiveSketchLesson(
+    {
+      title: 'নিউটনের গতিসূত্র',
+      steps: [
+        {
+          stepTitle: 'ভরবেগ সংরক্ষণ সূত্র',
+          visualMode: 'slide',
+          slideSubtitle: 'বাহ্যিক বল শূন্য হলে মোট ভরবেগ অপরিবর্তিত থাকে',
+          slidePoints: ['প্রাথমিক ভরবেগ = শেষ ভরবেগ', 'm1*v1 + m2*v2 = m1*v1\' + m2*v2\''],
+          slideHighlight: 'রকেট ও বন্দুকের পশ্চাৎবেগ এই সূত্র মেনে চলে',
+          captionBeats: ['এবার স্লাইড থেকে মূল সূত্রটি বুঝে নিই।'],
+          strokes: [],
+        },
+      ],
+    },
+    'নিউটনের গতিসূত্র',
+    'bn'
+  );
+
+  const slide = lesson.steps[0];
+  assert.equal(slide.visualMode, 'slide');
+  assert.equal(slide.strokes.length, 0);
+  assert.equal(slide.slideSubtitle, 'বাহ্যিক বল শূন্য হলে মোট ভরবেগ অপরিবর্তিত থাকে');
+  assert.equal(slide.slidePoints?.length, 2);
+  assert.equal(slide.slideHighlight, 'রকেট ও বন্দুকের পশ্চাৎবেগ এই সূত্র মেনে চলে');
+});
+
+

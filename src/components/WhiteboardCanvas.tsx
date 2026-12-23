@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import type { BoardCommand, Language } from '../types/studio';
 import { computeBoardLayout } from '../utils/boardLayout';
+import { FormulaMath } from './MathText';
 
 interface WhiteboardCanvasProps {
   language: Language;
@@ -448,10 +449,10 @@ export function WhiteboardCanvas({
               return (
                 <div
                   key={cmd.id}
-                  className="absolute flex items-center justify-center rounded-xl border border-[var(--caption-border)] bg-[var(--caption-bg)] px-4 py-3 font-mono text-sm font-bold text-[var(--crimson)] tabular-nums"
+                  className="absolute flex items-center justify-center overflow-x-auto rounded-xl border border-[var(--caption-border)] bg-[var(--caption-bg)] px-4 py-3 text-sm font-bold text-[var(--crimson)]"
                   style={{ left: item.x, top: item.y, width: item.width, minHeight: item.height }}
                 >
-                  {cmd.text}
+                  <FormulaMath expression={cmd.text || ''} />
                 </div>
               );
             }

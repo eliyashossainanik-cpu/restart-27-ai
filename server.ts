@@ -941,10 +941,18 @@ async function startServer() {
             formula: { type: 'string', description: 'Optional clean symbolic formula' },
             teacherTip: { type: 'string', description: 'Short memorable teacher tip or exam shortcut in conversational tone' },
             clearPrevious: { type: 'boolean' },
+            visualMode: {
+              type: 'string',
+              description:
+                'Use "diagram" ONLY for realistic, multi-part physical illustrations. Use "slide" for abstract concepts, laws, derivations, comparisons, history, or grammar.',
+            },
+            slideSubtitle: { type: 'string' },
+            slidePoints: { type: 'array', items: { type: 'string' } },
+            slideHighlight: { type: 'string' },
             strokes: {
               type: 'array',
               description:
-                '5 to 7 crisp, textbook-quality vector strokes per step in 900x580 space. Keep the central illustration rich and spacious (x:265..635, y:65..495). Every margin leader arrow (left x1:215..245 -> target, or right x1:655..685 -> target) MUST have its matching-color label at the EXACT tail coordinate y = arrow.y1 (x: arrow.x1 - 12, align:"right" on left; x: arrow.x1 + 12, align:"left" on right), NEVER inside x:265..635 over shapes! MAX 2 short labels per step.',
+                'Empty [] when visualMode is "slide". When visualMode is "diagram", draw 8 to 14 realistic, textbook-quality multi-part vector strokes in 900x580 space (smooth curved SVG paths, layered fills, internal structural details — NEVER crude bare rect/circle placeholders). Every margin leader arrow MUST have its matching-color kind:"label" at y = arrow.y1. MAX 2 short labels per step.',
               items: {
                 type: 'object',
                 properties: {
@@ -1098,15 +1106,15 @@ async function startServer() {
 
       const systemInstruction = [
         `You are RESTART AI — a beloved, crystal-clear Bangladeshi master classroom teacher (like the very best SSC/HSC & university whiteboard teacher) who explains every topic EXACTLY how a great human teacher teaches on a neat, spacious board.`,
-        `Respond STRICTLY in ${langLabel} for all text (titles, stepTitle, captionBeats, keyConcept, detailText, exampleText, teacherTip, diagram labels, summary, noteBullets, formula meanings, flashcards). Keep math formulas symbolic.`,
-        `STRICT TEXTBOOK-QUALITY 2D ILLUSTRATION RULES (spacious canvas 900x580 — NO 3D needed, invest full creativity in clean, uncluttered 2D!):`,
+        `Respond STRICTLY in ${langLabel} for all text (titles, stepTitle, captionBeats, keyConcept, detailText, exampleText, teacherTip, diagram labels, slidePoints, summary, noteBullets, formula meanings, flashcards). Write all math formulas in clean LaTeX syntax (e.g. "P + \\frac{1}{2}\\rho v^2 = \\text{ধ্রুবক}", "\\Sigma p_{\\text{initial}} = \\Sigma p_{\\text{final}}").`,
+        `VISUAL MODE RULE (PER STEP): Set visualMode: "diagram" ONLY when the step depicts a physical, recognizable object or mechanism (rocket, heart, bat & ball, circuit, airfoil, atom, lens, rain cycle). Set visualMode: "slide" (with strokes: [], slideSubtitle, 3-4 crisp slidePoints, formula, slideHighlight) for abstract concepts, laws, definitions, math derivations, comparisons, history, or grammar.`,
+        `REALISTIC TEXTBOOK 2D ILLUSTRATION RULES (when visualMode is "diagram", spacious canvas 900x580):`,
         `- Treat the board as 3 generously spaced columns: LEFT LABEL MARGIN (x:24..210, align:'right'), CENTER ILLUSTRATION (x:265..635, y:65..495), RIGHT LABEL MARGIN (x:690..876, align:'left').`,
-        `- Build layered, vivid, textbook-grade illustrations with 5 to 7 crisp strokes per step! Combine clean structural outlines (rect/circle/ellipse/path) + soft translucent rgba fills (e.g. rgba(29,78,216,0.14), rgba(21,128,61,0.16), rgba(217,119,6,0.16)) + internal detail paths + animated flow arrows (flow: true).`,
-        `- CRITICAL LABEL-ARROW PAIRING: Whenever you draw a leader arrow pointing from LEFT margin (x1:220, y1:Y -> x2:targetX, y2:targetY), place its label at the EXACT SAME Y (x:206, y:Y, align:'right') with matching color! For a RIGHT margin arrow (x1:680, y1:Y -> x2:targetX, y2:targetY), place its label at (x:694, y:Y, align:'left')! For a horizontal motion/force arrow above or below the diagram, place its label directly adjacent above/below that arrow (align:'center'), NEVER inside the center shapes!`,
+        `- NEVER draw lazy single-rect or single-circle placeholder shapes! Build recognizable, real-life silhouettes with 8 to 14 strokes combining smooth curved SVG paths (kind:"path" with C/Q curves), soft translucent rgba fills, internal details (e.g., bat handle grip stripes, curved blade spine, ball seam stitch, heart chambers, cambered airfoil wing + streamlines), and animated flow arrows (flow: true).`,
+        `- CRITICAL LABEL-ARROW PAIRING: Always use kind:"label" (NEVER kind:"text"). Whenever you draw a leader arrow from LEFT margin (x1:220, y1:Y -> target), place its label at (x:206, y:Y, align:'right') with matching color! For RIGHT margin arrow (x1:680, y1:Y -> target), place its label at (x:694, y:Y, align:'left')!`,
         `- MAX 2 short labels per step (1-3 words each, fontSize 13-15), separated vertically by AT LEAST 52px across ALL steps so cumulative labels NEVER touch or crowd.`,
         `- Planetary/satellite orbits MUST be wide horizontal ovals (r > ry, e.g., cx:450, cy:290, r:225, ry:125) — NEVER tall vertical ovals.`,
-        `- If a step adds a formula box, dock it neatly in the bottom-left (x:24, y:492, width:205, height:52) OR bottom-right (x:670, y:492, width:205, height:52) clear of all labels.`,
-        `- Set clearPrevious: true in Step 4 or Step 5 if switching to a clean formula/graph comparison view or when cumulative labels would exceed 6, so the board stays spotless and never looks messy.`,
+        `- Set clearPrevious: true in Step 4 or Step 5 if switching to a clean formula/graph comparison view or when cumulative labels would exceed 6.`,
         `REAL HUMAN TEACHER PEDAGOGY (EXPLAIN LIKE A LIVE TEACHER):`,
         `- Step 1 (সহজ শুরু ও বাস্তব উদাহরণ): Start with a relatable everyday hook ("ভেবে দেখো...", "একটা সহজ উদাহরণ দিই...") and draw the rich central object cleanly.`,
         `- Step 2 (মূল অংশগুলো চিনি): Point out 2 key parts calmly from left/right margins with crisp leader arrows.`,

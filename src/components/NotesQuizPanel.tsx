@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { BookOpen, CheckCircle2, Copy, Download, Plus, RotateCw, Trash2 } from 'lucide-react';
 import type { CustomSavedNote, Language, LessonDefinition } from '../types/studio';
 import { calculateQuizScore, formatLessonAsMarkdown } from '../utils/lessonLogic';
+import { FormulaMath, MathInline } from './MathText';
 
 interface NotesQuizPanelProps {
   lesson: LessonDefinition;
@@ -150,13 +151,13 @@ export function NotesQuizPanel({
                   {lesson.notes.keyPoints.map((pt, i) => (
                     <li key={i} className="flex items-start gap-2.5">
                       <span className="mt-2 h-1.5 w-1.5 rounded-full bg-[var(--crimson)] shrink-0" />
-                      <span>{pt[language]}</span>
+                      <MathInline text={pt[language]} />
                     </li>
                   ))}
                   {aiNoteBullets.map((pt, i) => (
                     <li key={`ai-${i}`} className="flex items-start gap-2.5">
                       <span className="mt-2 h-1.5 w-1.5 rounded-full bg-[var(--sage)] shrink-0" />
-                      <span>{pt}</span>
+                      <MathInline text={pt} />
                     </li>
                   ))}
                 </ul>
@@ -170,16 +171,16 @@ export function NotesQuizPanel({
                   <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
                     {lesson.notes.formulas.map((f, i) => (
                       <div key={i} className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-3">
-                        <div className="font-mono text-sm font-bold text-[var(--crimson)] tabular-nums">
-                          {f.expression}
+                        <div className="overflow-x-auto text-sm font-bold text-[var(--crimson)]">
+                          <FormulaMath expression={f.expression} />
                         </div>
                         <div className="mt-1 text-xs text-[var(--ink-muted)]">{f.meaning[language]}</div>
                       </div>
                     ))}
                     {aiFormulas.map((f, i) => (
                       <div key={`af-${i}`} className="rounded-xl border border-[var(--caption-border)] bg-[var(--caption-bg)] p-3">
-                        <div className="font-mono text-sm font-bold text-[var(--crimson)] tabular-nums">
-                          {f.expression}
+                        <div className="overflow-x-auto text-sm font-bold text-[var(--crimson)]">
+                          <FormulaMath expression={f.expression} />
                         </div>
                         <div className="mt-1 text-xs text-[var(--caption-ink)] opacity-85">{f.meaning}</div>
                       </div>

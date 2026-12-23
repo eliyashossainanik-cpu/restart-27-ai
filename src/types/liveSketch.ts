@@ -60,6 +60,10 @@ export interface SketchStep {
   teacherTip?: string;
   durationSec?: number;
   clearPrevious?: boolean;
+  visualMode?: 'diagram' | 'slide';
+  slideSubtitle?: string;
+  slidePoints?: string[];
+  slideHighlight?: string;
   strokes: SketchPrimitive[];
 }
 

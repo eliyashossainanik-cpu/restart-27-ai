@@ -48,11 +48,23 @@ function safePoints(raw: unknown): [number, number][] {
   return out.slice(0, 24);
 }
 
+const LABEL_KIND_ALIASES = new Set([
+  'label',
+  'text',
+  'caption',
+  'heading',
+  'annotation',
+  'badge',
+  'title',
+]);
+
 export function sanitizePrimitive(raw: unknown, idx: number): SketchPrimitive | null {
   if (!raw || typeof raw !== 'object') return null;
   const obj = raw as Record<string, unknown>;
-  const kind = VALID_KINDS.has(obj.kind as SketchPrimitiveKind)
-    ? (obj.kind as SketchPrimitiveKind)
+  const rawKind = typeof obj.kind === 'string' ? obj.kind.trim().toLowerCase() : '';
+  const normalizedKind = LABEL_KIND_ALIASES.has(rawKind) ? 'label' : rawKind;
+  const kind = VALID_KINDS.has(normalizedKind as SketchPrimitiveKind)
+    ? (normalizedKind as SketchPrimitiveKind)
     : null;
   if (!kind) return null;
 
@@ -121,11 +133,21 @@ export function sanitizePrimitive(raw: unknown, idx: number): SketchPrimitive | 
       return base;
     }
     case 'label': {
-      const text = typeof obj.text === 'string' ? obj.text.trim().slice(0, 64) : '';
+      const rawText =
+        typeof obj.text === 'string'
+          ? obj.text
+          : typeof obj.label === 'string'
+            ? obj.label
+            : typeof obj.name === 'string'
+              ? obj.name
+              : '';
+      const text = rawText.trim().slice(0, 64);
       if (!text) return null;
       base.text = text;
-      base.x = clampNum(obj.x, 18, SKETCH_CANVAS_WIDTH - 18, 450);
-      base.y = clampNum(obj.y, 24, SKETCH_CANVAS_HEIGHT - 20, 290);
+      const lx = typeof obj.x === 'number' ? obj.x : typeof obj.cx === 'number' ? obj.cx : 450;
+      const ly = typeof obj.y === 'number' ? obj.y : typeof obj.cy === 'number' ? obj.cy : 290;
+      base.x = clampNum(lx, 18, SKETCH_CANVAS_WIDTH - 18, 450);
+      base.y = clampNum(ly, 24, SKETCH_CANVAS_HEIGHT - 20, 290);
       base.fontSize = clampNum(obj.fontSize, 13, 28, 16);
       base.align =
         obj.align === 'left' || obj.align === 'right' || obj.align === 'center'
@@ -166,14 +188,102 @@ export function sanitizeLiveSketchLesson(
       beats.push(sObj.caption.trim());
     }
 
+    const rawTitle =
+      typeof sObj.stepTitle === 'string' && sObj.stepTitle.trim()
+        ? sObj.stepTitle.trim()
+        : language === 'bn'
+          ? `ধাপ ${sIdx + 1}`
+          : `Step ${sIdx + 1}`;
+
+    const visualMode: 'diagram' | 'slide' =
+      sObj.visualMode === 'slide' ? 'slide' : 'diagram';
+    const slideSubtitle =
+      typeof sObj.slideSubtitle === 'string' && sObj.slideSubtitle.trim()
+        ? sObj.slideSubtitle.trim().slice(0, 180)
+        : undefined;
+    const slidePoints = Array.isArray(sObj.slidePoints)
+      ? sObj.slidePoints
+          .filter((p): p is string => typeof p === 'string' && p.trim().length > 0)
+          .map((p) => p.trim().slice(0, 220))
+          .slice(0, 6)
+      : undefined;
+    const slideHighlight =
+      typeof sObj.slideHighlight === 'string' && sObj.slideHighlight.trim()
+        ? sObj.slideHighlight.trim().slice(0, 200)
+        : undefined;
+
+    // Safety net: if a diagram step drew shapes/arrows but omitted every `label`, add a neat margin label + leader arrow
+    const hasDiagramGeometry =
+      visualMode === 'diagram' &&
+      strokes.some(
+        (st) =>
+          st.kind === 'circle' ||
+          st.kind === 'ellipse' ||
+          st.kind === 'rect' ||
+          st.kind === 'path' ||
+          st.kind === 'arrow'
+      );
+    if (hasDiagramGeometry && !strokes.some((st) => st.kind === 'label')) {
+      const shortLabel = rawTitle.replace(/^[০-৯0-9]+[.)]\s*/, '').slice(0, 24).trim();
+      const firstArrow = strokes.find((st) => st.kind === 'arrow');
+      if (shortLabel) {
+        if (firstArrow && typeof firstArrow.x1 === 'number' && typeof firstArrow.y1 === 'number') {
+          const isLeft = firstArrow.x1 < SKETCH_CANVAS_WIDTH / 2;
+          strokes.push({
+            id: `auto-lbl-${sIdx + 1}`,
+            kind: 'label',
+            text: shortLabel,
+            x: isLeft ? Math.max(24, firstArrow.x1 - 12) : Math.min(SKETCH_CANVAS_WIDTH - 24, firstArrow.x1 + 12),
+            y: clampNum(firstArrow.y1, 44, SKETCH_CANVAS_HEIGHT - 44, 180),
+            color: firstArrow.color || '#1E293B',
+            fontSize: 15,
+            align: isLeft ? 'right' : 'left',
+            durationMs: 280,
+          });
+        } else {
+          const primary = strokes.find(
+            (st) => st.kind === 'circle' || st.kind === 'ellipse' || st.kind === 'rect'
+          );
+          const targetX =
+            primary?.kind === 'rect'
+              ? (primary.x ?? 380) + (primary.width ?? 80) / 2
+              : (primary?.cx ?? 450);
+          const targetY =
+            primary?.kind === 'rect'
+              ? (primary.y ?? 240) + (primary.height ?? 60) / 2
+              : (primary?.cy ?? 260);
+          const placeLeft = sIdx % 2 === 0;
+          const tailY = clampNum(120 + (sIdx % 4) * 76, 84, 430, 180);
+          const color = primary?.color || DEFAULT_INK;
+          strokes.push({
+            id: `auto-ptr-${sIdx + 1}`,
+            kind: 'arrow',
+            x1: placeLeft ? 222 : 678,
+            y1: tailY,
+            x2: clampNum(targetX + (placeLeft ? -36 : 36), 260, 640, targetX),
+            y2: clampNum(targetY, 72, 470, targetY),
+            color,
+            strokeWidth: 2,
+            durationMs: 360,
+          });
+          strokes.push({
+            id: `auto-lbl-${sIdx + 1}`,
+            kind: 'label',
+            text: shortLabel,
+            x: placeLeft ? 208 : 692,
+            y: tailY,
+            color,
+            fontSize: 15,
+            align: placeLeft ? 'right' : 'left',
+            durationMs: 280,
+          });
+        }
+      }
+    }
+
     steps.push({
       id: typeof sObj.id === 'string' && sObj.id.trim() ? sObj.id.trim() : `step-${sIdx + 1}`,
-      stepTitle:
-        typeof sObj.stepTitle === 'string' && sObj.stepTitle.trim()
-          ? sObj.stepTitle.trim()
-          : language === 'bn'
-            ? `ধাপ ${sIdx + 1}`
-            : `Step ${sIdx + 1}`,
+      stepTitle: rawTitle,
       captionBeats:
         beats.length > 0
           ? beats
@@ -193,6 +303,10 @@ export function sanitizeLiveSketchLesson(
           ? Math.max(4, Math.min(20, Math.round(sObj.durationSec)))
           : undefined,
       clearPrevious: Boolean(sObj.clearPrevious),
+      visualMode,
+      slideSubtitle,
+      slidePoints: slidePoints && slidePoints.length > 0 ? slidePoints : undefined,
+      slideHighlight,
       strokes,
     });
   });

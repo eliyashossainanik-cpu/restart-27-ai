@@ -126,7 +126,17 @@ export function SiteFooter({ language, onNavigate, isAdmin, isSignedIn, onSignIn
 
           <div className="mt-7 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-hairline)] pt-4 font-mono text-[11px] text-[var(--ink-faint)]">
             <span>© {new Date().getFullYear()} RESTART AI · {language === 'bn' ? 'সর্বস্বত্ব সংরক্ষিত' : 'All rights reserved'}</span>
-            <span>{language === 'bn' ? 'শিক্ষার্থীদের জন্য নির্মিত' : 'Built for focused learners'}</span>
+            <span>
+              Developed by{' '}
+              <a
+                href="https://eliyasha.netlify.app"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-[var(--ink-muted)] underline decoration-[var(--border-strong)] underline-offset-2 transition-colors hover:text-[var(--crimson)] hover:decoration-[var(--crimson)]"
+              >
+                Eliyas Hossain Anik
+              </a>
+            </span>
           </div>
         </div>
       </footer>
