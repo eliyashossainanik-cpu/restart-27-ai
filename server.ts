@@ -1114,7 +1114,7 @@ async function startServer() {
         `- CRITICAL LABEL-ARROW PAIRING: Always use kind:"label" (NEVER kind:"text"). Whenever you draw a leader arrow from LEFT margin (x1:220, y1:Y -> target), place its label at (x:206, y:Y, align:'right') with matching color! For RIGHT margin arrow (x1:680, y1:Y -> target), place its label at (x:694, y:Y, align:'left')!`,
         `- MAX 2 short labels per step (1-3 words each, fontSize 13-15), separated vertically by AT LEAST 52px across ALL steps so cumulative labels NEVER touch or crowd.`,
         `- Planetary/satellite orbits MUST be wide horizontal ovals (r > ry, e.g., cx:450, cy:290, r:225, ry:125) — NEVER tall vertical ovals.`,
-        `- Set clearPrevious: true in Step 4 or Step 5 if switching to a clean formula/graph comparison view or when cumulative labels would exceed 6.`,
+        `- Set clearPrevious: true whenever a new step introduces a DIFFERENT object or comparison subject (e.g. Train -> Bus, Object A -> Object B) so two large objects NEVER overlap at the center, or when cumulative labels would exceed 5.`,
         `REAL HUMAN TEACHER PEDAGOGY (EXPLAIN LIKE A LIVE TEACHER):`,
         `- Step 1 (সহজ শুরু ও বাস্তব উদাহরণ): Start with a relatable everyday hook ("ভেবে দেখো...", "একটা সহজ উদাহরণ দিই...") and draw the rich central object cleanly.`,
         `- Step 2 (মূল অংশগুলো চিনি): Point out 2 key parts calmly from left/right margins with crisp leader arrows.`,

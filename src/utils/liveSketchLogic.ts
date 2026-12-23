@@ -58,6 +58,164 @@ const LABEL_KIND_ALIASES = new Set([
   'title',
 ]);
 
+function cleanShortLabel(rawTitle: string): string {
+  const stripped = rawTitle.replace(/^[০-৯0-9]+[.)]\s*/, '').trim();
+  if (!stripped) return '';
+  const words = stripped.split(/\s+/);
+  let out = '';
+  for (const w of words) {
+    const next = out ? `${out} ${w}` : w;
+    if (next.length > 26 && out) break;
+    out = next;
+  }
+  // Drop dangling conjunctions / separators (e.g. "আধুনিক ট্রেনের ইঞ্জিন ও" -> "আধুনিক ট্রেনের ইঞ্জিন")
+  return out.replace(/\s+(?:ও|এবং|আর|বা|and|or|of|to|for|the|in|on|with|by)$/i, '').replace(/[:;,—–-]+$/, '').trim();
+}
+
+interface BBox {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
+function getPrimitiveBodyBox(p: SketchPrimitive): BBox | null {
+  if (p.kind === 'rect') {
+    const w = p.width ?? 0;
+    const h = p.height ?? 0;
+    if (w < 60 && h < 45) return null; // ignore tiny windows/badges
+    const x1 = p.x ?? 0;
+    const y1 = p.y ?? 0;
+    return { x1, y1, x2: x1 + w, y2: y1 + h };
+  }
+  if (p.kind === 'circle') {
+    const r = p.r ?? 0;
+    if (r < 30) return null;
+    const cx = p.cx ?? 0;
+    const cy = p.cy ?? 0;
+    return { x1: cx - r, y1: cy - r, x2: cx + r, y2: cy + r };
+  }
+  if (p.kind === 'ellipse') {
+    const rx = p.r ?? 0;
+    const ry = p.ry ?? rx;
+    if (rx < 35 && ry < 35) return null;
+    const cx = p.cx ?? 0;
+    const cy = p.cy ?? 0;
+    return { x1: cx - rx, y1: cy - ry, x2: cx + rx, y2: cy + ry };
+  }
+  if (p.kind === 'path' && p.d) {
+    const nums = p.d.match(/-?\d+(?:\.\d+)?/g);
+    if (!nums || nums.length < 4) return null;
+    let x1 = Infinity;
+    let y1 = Infinity;
+    let x2 = -Infinity;
+    let y2 = -Infinity;
+    for (let i = 0; i + 1 < nums.length; i += 2) {
+      const x = Number(nums[i]);
+      const y = Number(nums[i + 1]);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+      if (x < 0 || x > SKETCH_CANVAS_WIDTH || y < 0 || y > SKETCH_CANVAS_HEIGHT) continue;
+      if (x < x1) x1 = x;
+      if (y < y1) y1 = y;
+      if (x > x2) x2 = x;
+      if (y > y2) y2 = y;
+    }
+    if (!Number.isFinite(x1) || x2 - x1 < 70 || y2 - y1 < 35) return null;
+    return { x1, y1, x2, y2 };
+  }
+  if ((p.kind === 'polygon' || p.kind === 'polyline') && p.points && p.points.length >= 3) {
+    let x1 = Infinity;
+    let y1 = Infinity;
+    let x2 = -Infinity;
+    let y2 = -Infinity;
+    for (const [x, y] of p.points) {
+      if (x < x1) x1 = x;
+      if (y < y1) y1 = y;
+      if (x > x2) x2 = x;
+      if (y > y2) y2 = y;
+    }
+    if (x2 - x1 < 65 || y2 - y1 < 35) return null;
+    return { x1, y1, x2, y2 };
+  }
+  return null;
+}
+
+function getLargestBodyBox(strokes: SketchPrimitive[]): BBox | null {
+  let best: BBox | null = null;
+  let bestArea = 0;
+  for (const s of strokes) {
+    const box = getPrimitiveBodyBox(s);
+    if (!box) continue;
+    const area = Math.max(0, box.x2 - box.x1) * Math.max(0, box.y2 - box.y1);
+    if (area > bestArea) {
+      bestArea = area;
+      best = box;
+    }
+  }
+  return best;
+}
+
+function boxOverlapRatio(a: BBox, b: BBox): number {
+  const ix = Math.max(0, Math.min(a.x2, b.x2) - Math.max(a.x1, b.x1));
+  const iy = Math.max(0, Math.min(a.y2, b.y2) - Math.max(a.y1, b.y1));
+  const inter = ix * iy;
+  if (inter <= 0) return 0;
+  const areaA = Math.max(1, (a.x2 - a.x1) * (a.y2 - a.y1));
+  const areaB = Math.max(1, (b.x2 - b.x1) * (b.y2 - b.y1));
+  return inter / Math.min(areaA, areaB);
+}
+
+/**
+ * Prevents distinct AI-drawn objects from piling on top of each other in the center
+ * (e.g. drawing a yellow bus directly over a blue train when clearPrevious was omitted).
+ */
+export function autoSeparateOverlappingFrames(steps: SketchStep[]): SketchStep[] {
+  const result = steps.map((s) => ({ ...s }));
+  let activeBodyBoxes: BBox[] = [];
+  let activeGeometryCount = 0;
+
+  for (let i = 0; i < result.length; i++) {
+    const step = result[i];
+    if (step.visualMode === 'slide' || step.strokes.length === 0) continue;
+
+    const stepGeometryCount = step.strokes.filter((s) => s.kind !== 'label').length;
+
+    if (step.clearPrevious) {
+      activeBodyBoxes = [];
+      activeGeometryCount = 0;
+    } else if (activeBodyBoxes.length > 0) {
+      const stepMainBox = getLargestBodyBox(step.strokes);
+      const stepBodyCount = step.strokes.filter((s) => getPrimitiveBodyBox(s) !== null).length;
+      const stepMainArea = stepMainBox
+        ? (stepMainBox.x2 - stepMainBox.x1) * (stepMainBox.y2 - stepMainBox.y1)
+        : 0;
+
+      // Clear automatically if:
+      // 1) Step introduces a large new container shape (e.g. GPU card over Motherboard) overlapping an active body box >= 35%
+      // 2) Step introduces 2+ body shapes colliding >= 40% with an active body box (e.g. yellow bus over blue train)
+      // 3) Frame is already crowded (>= 10 active shapes) and this step draws another distinct body shape
+      const maxOverlap = stepMainBox
+        ? Math.max(...activeBodyBoxes.map((prevBox) => boxOverlapRatio(stepMainBox, prevBox)))
+        : 0;
+      const largeContainerCollision = stepMainArea >= 18000 && maxOverlap >= 0.35;
+      const multiBodyCollision = stepBodyCount >= 2 && maxOverlap >= 0.4;
+      const crowdedBoardReset = activeGeometryCount >= 10 && stepBodyCount >= 1;
+
+      if (largeContainerCollision || multiBodyCollision || crowdedBoardReset) {
+        step.clearPrevious = true;
+        activeBodyBoxes = [];
+        activeGeometryCount = 0;
+      }
+    }
+
+    const nextBox = getLargestBodyBox(step.strokes);
+    if (nextBox) activeBodyBoxes.push(nextBox);
+    activeGeometryCount += stepGeometryCount;
+  }
+
+  return result;
+}
+
 export function sanitizePrimitive(raw: unknown, idx: number): SketchPrimitive | null {
   if (!raw || typeof raw !== 'object') return null;
   const obj = raw as Record<string, unknown>;
@@ -224,7 +382,7 @@ export function sanitizeLiveSketchLesson(
           st.kind === 'arrow'
       );
     if (hasDiagramGeometry && !strokes.some((st) => st.kind === 'label')) {
-      const shortLabel = rawTitle.replace(/^[০-৯0-9]+[.)]\s*/, '').slice(0, 24).trim();
+      const shortLabel = cleanShortLabel(rawTitle);
       const firstArrow = strokes.find((st) => st.kind === 'arrow');
       if (shortLabel) {
         if (firstArrow && typeof firstArrow.x1 === 'number' && typeof firstArrow.y1 === 'number') {
@@ -336,7 +494,8 @@ export function sanitizeLiveSketchLesson(
     });
   }
 
-  const cleanSteps = resolveLessonLabelCollisions(steps);
+  const separatedSteps = autoSeparateOverlappingFrames(steps);
+  const cleanSteps = resolveLessonLabelCollisions(separatedSteps);
 
   return {
     id: `sketch-${Date.now()}`,

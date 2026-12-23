@@ -110,7 +110,7 @@ function repairJsonEscapedLatex(input: string): string {
  * into clean KaTeX-compatible LaTeX.
  */
 export function formulaToLatex(raw: string): string {
-  const repaired = repairJsonEscapedLatex(raw);
+  const repaired = repairJsonEscapedLatex(raw).replace(/"/g, '');
   const trimmed = repaired.trim().replace(/^\$\$?|\$\$?$/g, '').trim();
   if (!trimmed) return '';
 

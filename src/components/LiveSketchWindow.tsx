@@ -32,6 +32,7 @@ import {
   unlockAudioPlayback,
 } from '../utils/audioPlayer';
 import {
+  autoSeparateOverlappingFrames,
   computeStepTimeline,
   formatLessonMarkdown,
   getActiveCaptionBeat,
@@ -200,10 +201,15 @@ export function LiveSketchWindow({
   onOpenNotes,
   onBackHome,
 }: LiveSketchWindowProps) {
-  const safeLesson = useMemo<LiveSketchLesson>(
-    () => ({ ...lesson, steps: resolveLessonLabelCollisions(lesson.steps) }),
-    [lesson]
-  );
+  const safeLesson = useMemo<LiveSketchLesson>(() => {
+    const isCurated =
+      lesson.id === 'satellite-bn' ||
+      lesson.id === 'rocket-bn' ||
+      lesson.id === 'water-cycle-bn' ||
+      lesson.id === 'photosynthesis-en';
+    const separated = isCurated ? lesson.steps : autoSeparateOverlappingFrames(lesson.steps);
+    return { ...lesson, steps: resolveLessonLabelCollisions(separated) };
+  }, [lesson]);
 
   const [stepIndex, setStepIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(true);

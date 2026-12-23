@@ -144,7 +144,7 @@ export function inferSlideKind(step: SketchStep, lessonTitle = ''): 'comparison'
  * 4. Visual topics where AI omitted strokes or drew crude bare boxes -> High-craft textbook SVG illustration (on hero/visual steps) OR structured Teacher Lecture Slide (comparison/formula/concept).
  */
 export function decideStepVisual(
-  lesson: Pick<LiveSketchLesson, 'question' | 'title' | 'subjectTag'>,
+  lesson: Pick<LiveSketchLesson, 'question' | 'title' | 'subjectTag'> & { id?: string },
   step: SketchStep,
   stepIndex: number
 ): StepVisualDecision {
@@ -157,25 +157,32 @@ export function decideStepVisual(
     return { mode: 'slide', slideKind, reason: 'conceptual' };
   }
 
+  // Check if we have a rich textbook-grade vector illustration for this topic.
+  // For AI-generated lessons on matched topics, ALWAYS prefer the collision-free textbook SVG
+  // on visual steps (steps 1–3 or non-formula/conclusion steps) over raw LLM shape guesses.
+  const matchedDiagram = matchRichDiagram(lesson.question, lesson.title, step.stepTitle);
+  const CURATED_SAMPLE_IDS = new Set([
+    'satellite-bn',
+    'rocket-bn',
+    'water-cycle-bn',
+    'photosynthesis-en',
+  ]);
+  const isCuratedSample = Boolean(lesson.id && CURATED_SAMPLE_IDS.has(lesson.id));
+
+  if (matchedDiagram && !isCuratedSample) {
+    const isExplicitConclusionOrFormula =
+      stepIndex >= 3 &&
+      (step.visualMode === 'slide' ||
+        /উপসংহার|সারাংশ|সূত্র|তুলনা|সীমাবদ্ধতা|সিদ্ধান্ত|conclusion|summary|formula/i.test(step.stepTitle));
+    if (!isExplicitConclusionOrFormula) {
+      return { mode: 'rich_diagram', diagramId: matchedDiagram, reason: 'matched_topic' };
+    }
+  }
+
   // If the step already has a genuine quality canvas sketch, honor it!
   const hasGoodCanvas = step.visualMode !== 'slide' && isQualityCanvasDiagram(step);
   if (hasGoodCanvas) {
     return { mode: 'canvas_diagram', reason: 'quality_sketch' };
-  }
-
-  // Check if we have a rich textbook-grade vector illustration for this topic
-  const matchedDiagram = matchRichDiagram(lesson.question, lesson.title, step.stepTitle);
-
-  // Show the rich textbook illustration prominently on intro/visual steps (steps 1–3),
-  // while letting formula/conclusion/explicit slide steps shine as crisp lecture slides!
-  if (matchedDiagram) {
-    const isExplicitConclusionOrFormula =
-      stepIndex >= 3 &&
-      (step.visualMode === 'slide' ||
-        /উপসংহার|সারাংশ|সূত্র|তুলনা|conclusion|summary|formula/i.test(step.stepTitle));
-    if (!isExplicitConclusionOrFormula) {
-      return { mode: 'rich_diagram', diagramId: matchedDiagram, reason: 'matched_topic' };
-    }
   }
 
   // Explicit slide or fallback: NEVER leave the board blank!

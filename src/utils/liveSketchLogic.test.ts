@@ -240,4 +240,76 @@ test('sanitizeLiveSketchLesson preserves teacher slide mode fields without auto-
   assert.equal(slide.slideHighlight, 'রকেট ও বন্দুকের পশ্চাৎবেগ এই সূত্র মেনে চলে');
 });
 
+test('sanitizeLiveSketchLesson auto-clears colliding objects into separate clean frames and trims dangling conjunctions', () => {
+  const lesson = sanitizeLiveSketchLesson(
+    {
+      title: 'ট্রেন বনাম বাস',
+      steps: [
+        {
+          stepTitle: '২. আধুনিক ট্রেনের ইঞ্জিন ও গতি',
+          captionBeats: ['ট্রেনের বডি।'],
+          strokes: [
+            { id: 'tr-body', kind: 'rect', x: 280, y: 260, width: 320, height: 100, color: '#1D4ED8' },
+            { id: 'tr-win', kind: 'rect', x: 310, y: 280, width: 100, height: 48, color: '#0284C7' },
+          ],
+        },
+        {
+          stepTitle: '৩. বাসের গতি ও সীমাবদ্ধতা',
+          captionBeats: ['বাসের বডি।'],
+          // AI forgot clearPrevious: true and painted yellow bus right on top of blue train!
+          strokes: [
+            { id: 'bs-body', kind: 'rect', x: 295, y: 255, width: 290, height: 95, color: '#B45309' },
+            { id: 'bs-win', kind: 'rect', x: 325, y: 272, width: 110, height: 50, color: '#0284C7' },
+          ],
+        },
+      ],
+    },
+    'ট্রেন বনাম বাস',
+    'bn'
+  );
+
+  // Overlapping bus step MUST auto-clear the previous train frame!
+  assert.equal(lesson.steps[0].clearPrevious, false);
+  assert.equal(lesson.steps[1].clearPrevious, true);
+
+  // Auto-label must NOT leave a dangling "ও" at the end
+  const trainAutoLbl = lesson.steps[0].strokes.find((s) => s.kind === 'label');
+  assert.ok(trainAutoLbl?.text);
+  assert.equal(trainAutoLbl.text.endsWith(' ও'), false);
+});
+
+test('sanitizeLiveSketchLesson auto-clears large GPU PCB container overlapping Desktop Motherboard frame', () => {
+  const lesson = sanitizeLiveSketchLesson(
+    {
+      title: 'GPU ও ডেস্কটপ কম্পিউটার',
+      steps: [
+        {
+          stepTitle: '১. ডেস্কটপ কম্পিউটারের মূল কাঠামো',
+          captionBeats: ['কেস ও মাদারবোর্ড।'],
+          strokes: [
+            { id: 'case', kind: 'rect', x: 290, y: 120, width: 320, height: 360, color: '#1D4ED8' },
+            { id: 'mobo', kind: 'rect', x: 318, y: 155, width: 264, height: 290, color: '#15803D' },
+          ],
+        },
+        {
+          stepTitle: '৩. জিপিইউ-এর অভ্যন্তরীণ আর্কিটেকচার',
+          captionBeats: ['জিপিইউ পিসিবি।'],
+          // Single large GPU container drawn smack over Motherboard!
+          strokes: [
+            { id: 'gpu-pcb', kind: 'rect', x: 270, y: 205, width: 360, height: 190, color: '#10B981' },
+            { id: 'gpu-die', kind: 'rect', x: 420, y: 265, width: 62, height: 62, color: '#EC4899' },
+          ],
+        },
+      ],
+    },
+    'GPU ও ডেস্কটপ',
+    'bn'
+  );
+
+  assert.equal(lesson.steps[0].clearPrevious, false);
+  assert.equal(lesson.steps[1].clearPrevious, true);
+});
+
+
+
 

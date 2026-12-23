@@ -1008,7 +1008,8 @@ export async function handleApiRequest(
       `CRITICAL DIAGRAM LABELING RULE (when visualMode is "diagram"): EVERY diagram step MUST include 1 or 2 strokes with kind: "label" (NEVER use kind: "text"!) AND a matching-color leader arrow pointing from the label tail to the exact part inside the center illustration (x:265..635, y:65..495).`,
       `LEFT margin labels: arrow x1:220, y1:Y -> targetX,targetY; label kind:"label", x:206, y:Y, align:"right", text:"অংশের নাম", fontSize:15, matching color.`,
       `RIGHT margin labels: arrow x1:680, y1:Y -> targetX,targetY; label kind:"label", x:694, y:Y, align:"left", text:"অংশের নাম", fontSize:15, matching color.`,
-      `Space cumulative labels vertically >=52px apart so they NEVER overlap. Horizontal orbits (r > ry). Set clearPrevious: true in step 4 or 5 if cumulative labels exceed 6.`,
+      `Space cumulative labels vertically >=52px apart so they NEVER overlap. Horizontal orbits (r > ry).`,
+      `FRAME SEPARATION RULE: When a new step introduces a DIFFERENT object or comparison subject (e.g. switching from Train to Bus, or Object A to Object B), ALWAYS set clearPrevious: true so the frame clears cleanly — NEVER draw two large objects on top of each other at the center! Also set clearPrevious: true if cumulative labels would exceed 5.`,
       `Include 5 sequential teacher steps with visualMode, captionBeats, keyConcept, detailText, exampleText, teacherTip, formula, and either realistic strokes ("diagram") or structured slidePoints ("slide").`,
     ].join(' ');
 
