@@ -392,11 +392,17 @@ async function callGeminiInteraction(
     }
     return { ok: true, status: resp.status, data: parsed };
   } catch (err) {
+    const isAbort =
+      err instanceof Error && (err.name === 'AbortError' || /abort/i.test(err.message));
     return {
       ok: false,
       status: 504,
       data: {},
-      error: err instanceof Error ? err.message : 'Upstream timeout',
+      error: isAbort
+        ? 'AI model timed out while generating. Please try again.'
+        : err instanceof Error
+          ? err.message
+          : 'Upstream timeout',
     };
   } finally {
     clearTimeout(timer);
@@ -426,9 +432,9 @@ async function callGeminiWithFailover(
 
   let attemptedAny = false;
   let totalAttempts = 0;
-  const maxTotalAttempts = 9;
-  const maxPerTier = 3;
-  const deadlineMs = Date.now() + 50_000;
+  const maxTotalAttempts = 10;
+  const maxPerTier = 2;
+  const deadlineMs = Date.now() + 55_000;
 
   for (const tier of tiers) {
     if (totalAttempts >= maxTotalAttempts || Date.now() >= deadlineMs) break;
@@ -475,6 +481,10 @@ async function callGeminiWithFailover(
         }
       } else {
         keyModelCooldownUntil.set(`${entry.key}::${tier.model}`, Date.now() + classified.cooldownMs);
+      }
+      // On timeout (504) or model-wide overload (503), move immediately to the next model tier
+      if (res.status === 504 || res.status === 503 || /high demand|overloaded|unavailable/i.test(errText)) {
+        break;
       }
     }
   }
@@ -836,12 +846,22 @@ export async function handleApiRequest(
         store: false,
         response_format: { type: 'text', mime_type: 'application/json', schema: TUTOR_RESPONSE_SCHEMA },
       }),
-      30000,
+      14000,
       'teach',
       '/api/teach'
     );
 
-    if (!res.ok) return jsonResponse({ error: res.error }, res.status === 429 ? 429 : 500);
+    if (!res.ok) {
+      const isBusy = res.status === 503 || res.status === 504;
+      return jsonResponse(
+        {
+          error: isBusy && language === 'bn'
+            ? 'AI সার্ভারে এখন সাময়িক চাপ বেশি। কয়েক সেকেন্ড পর আবার চেষ্টা করুন।'
+            : res.error,
+        },
+        res.status === 429 ? 429 : isBusy ? 503 : 500
+      );
+    }
     const rawText = extractInteractionText(res.data);
     if (!rawText) return jsonResponse({ error: 'Empty tutor response.' }, 502);
 
@@ -895,12 +915,22 @@ export async function handleApiRequest(
         store: false,
         response_format: { type: 'text', mime_type: 'application/json', schema: VIDEO_LESSON_SCHEMA },
       }),
-      30000,
+      22000,
       'video',
       '/api/generate-lesson-video'
     );
 
-    if (!res.ok) return jsonResponse({ error: res.error }, res.status === 429 ? 429 : 500);
+    if (!res.ok) {
+      const isBusy = res.status === 503 || res.status === 504;
+      return jsonResponse(
+        {
+          error: isBusy && language === 'bn'
+            ? 'AI সার্ভারে এখন সাময়িক চাপ বেশি। কয়েক সেকেন্ড পর আবার চেষ্টা করুন।'
+            : res.error,
+        },
+        res.status === 429 ? 429 : isBusy ? 503 : 500
+      );
+    }
     const rawText = extractInteractionText(res.data);
     if (!rawText) return jsonResponse({ error: 'Empty video blueprint.' }, 502);
     const parsed = parseJsonSafe(rawText);
@@ -956,12 +986,22 @@ export async function handleApiRequest(
         store: false,
         response_format: { type: 'text', mime_type: 'application/json', schema: LIVE_SKETCH_SCHEMA },
       }),
-      24000,
+      22000,
       'sketch',
       '/api/generate-live-sketch'
     );
 
-    if (!res.ok) return jsonResponse({ error: res.error }, res.status === 429 ? 429 : 500);
+    if (!res.ok) {
+      const isBusy = res.status === 503 || res.status === 504;
+      return jsonResponse(
+        {
+          error: isBusy && language === 'bn'
+            ? 'AI সার্ভারে এখন সাময়িক চাপ বেশি বা সময় শেষ হয়েছে। আবার "এঁকে বোঝাও" চাপুন।'
+            : res.error,
+        },
+        res.status === 429 ? 429 : isBusy ? 503 : 500
+      );
+    }
     const rawText = extractInteractionText(res.data);
     if (!rawText) return jsonResponse({ error: 'Empty whiteboard sketch returned.' }, 502);
     const parsed = parseJsonSafe(rawText);

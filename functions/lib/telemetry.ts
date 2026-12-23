@@ -6,18 +6,23 @@ export interface TrackedModelSpec {
 
 export const TRACKED_MODELS: TrackedModelSpec[] = [
   {
+    model: 'gemini-3.5-flash-lite',
+    role: 'Primary · Fast 2D Sketch & Tutor',
+    requiresKey: true,
+  },
+  {
+    model: 'gemini-3.1-flash-lite',
+    role: 'Tier 2 · Fast Backup Sketch & Tutor',
+    requiresKey: true,
+  },
+  {
     model: 'gemini-helium',
-    role: 'Primary · Deep 2D Sketch & Reasoning',
+    role: 'Tier 3 · Deep Reasoning Fallback',
     requiresKey: true,
   },
   {
     model: 'gemini-4-hydrogen',
-    role: 'Tier 2 · Fast 3D & Tutor Fallback',
-    requiresKey: true,
-  },
-  {
-    model: 'gemini-3.5-flash-lite',
-    role: 'Tier 3 · High-Quota Backup',
+    role: 'Tier 4 · Extra Capacity Fallback',
     requiresKey: true,
   },
   {

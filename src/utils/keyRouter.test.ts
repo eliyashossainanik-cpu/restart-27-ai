@@ -47,17 +47,19 @@ test('parseApiKeyPool handles plain comma-separated keys and rejects placeholder
   assert.equal(wrapped.length, 2);
 });
 
-test('getModelTiersForTask picks deeper reasoning for whiteboard sketches and faster low thinking for video/teach', () => {
+test('getModelTiersForTask orders fast flash-lite tiers first with low-thinking fallbacks for edge reliability', () => {
   const sketchTiers = getModelTiersForTask('sketch');
   assert.deepEqual(sketchTiers, [
-    { model: 'gemini-helium', thinkingLevel: 'medium' },
-    { model: 'gemini-4-hydrogen', thinkingLevel: 'medium' },
     { model: 'gemini-3.5-flash-lite' },
+    { model: 'gemini-3.1-flash-lite' },
+    { model: 'gemini-helium', thinkingLevel: 'low' },
+    { model: 'gemini-4-hydrogen', thinkingLevel: 'low' },
   ]);
 
   const teachTiers = getModelTiersForTask('teach');
-  assert.equal(teachTiers[0].thinkingLevel, 'low');
-  assert.equal(teachTiers[2].thinkingLevel, undefined);
+  assert.equal(teachTiers[0].model, 'gemini-3.5-flash-lite');
+  assert.equal(teachTiers[0].thinkingLevel, undefined);
+  assert.equal(teachTiers[2].thinkingLevel, 'low');
 });
 
 test('orderKeysForTier prioritizes matching model affinity then general keys while rotating', () => {

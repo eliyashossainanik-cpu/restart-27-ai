@@ -12,9 +12,10 @@ export interface ParsedKeyEntry {
 }
 
 const VALID_FREE_MODELS = new Set([
+  'gemini-3.5-flash-lite',
+  'gemini-3.1-flash-lite',
   'gemini-helium',
   'gemini-4-hydrogen',
-  'gemini-3.5-flash-lite',
   'gemini-3.8-flash-lite-tts',
 ]);
 
@@ -41,15 +42,17 @@ const PLACEHOLDER_KEYS = new Set([
 export function getModelTiersForTask(task: TaskKind): ModelTier[] {
   if (task === 'sketch') {
     return [
-      { model: 'gemini-helium', thinkingLevel: 'medium' },
-      { model: 'gemini-4-hydrogen', thinkingLevel: 'medium' },
       { model: 'gemini-3.5-flash-lite' },
+      { model: 'gemini-3.1-flash-lite' },
+      { model: 'gemini-helium', thinkingLevel: 'low' },
+      { model: 'gemini-4-hydrogen', thinkingLevel: 'low' },
     ];
   }
   return [
+    { model: 'gemini-3.5-flash-lite' },
+    { model: 'gemini-3.1-flash-lite' },
     { model: 'gemini-helium', thinkingLevel: 'low' },
     { model: 'gemini-4-hydrogen', thinkingLevel: 'low' },
-    { model: 'gemini-3.5-flash-lite' },
   ];
 }
 
