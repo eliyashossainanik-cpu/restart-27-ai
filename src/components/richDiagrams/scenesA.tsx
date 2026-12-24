@@ -5,6 +5,238 @@ interface SceneProps {
   dark: boolean;
 }
 
+export function TrainVsPlaneScene({ language, dark }: SceneProps) {
+  const bn = language === 'bn';
+  const ink = dark ? '#E2E8F0' : '#1E293B';
+  const muted = dark ? '#94A3B8' : '#475569';
+  const rail = dark ? '#64748B' : '#334155';
+  const labelBg = dark ? '#1C1917' : '#FFFFFF';
+  const labelBorder = dark ? '#3F3A36' : '#CBD5E1';
+  const cloudFill = dark ? '#1E293B' : '#E0F2FE';
+
+  return (
+    <g>
+      <defs>
+        <linearGradient id="jetBody" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#F8FAFC" />
+          <stop offset="100%" stopColor="#CBD5E1" />
+        </linearGradient>
+        <linearGradient id="jetAccent" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stopColor="#0284C7" />
+          <stop offset="100%" stopColor="#10B981" />
+        </linearGradient>
+        <linearGradient id="bulletTrain" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#3B82F6" />
+          <stop offset="100%" stopColor="#1D4ED8" />
+        </linearGradient>
+        <linearGradient id="winGlass" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#E0F2FE" />
+          <stop offset="100%" stopColor="#38BDF8" />
+        </linearGradient>
+      </defs>
+
+      <text x="450" y="30" textAnchor="middle" fill={muted} fontSize="13" fontWeight="700">
+        {bn
+          ? 'গতির বাস্তব তুলনা: জেট বিমান বনাম বুলেট ট্রেন'
+          : 'Real Speed Comparison: Commercial Jet Plane vs Bullet Train'}
+      </text>
+
+      {/* ===== LANE 1: COMMERCIAL JET PLANE (HIGH ALTITUDE) ===== */}
+      {/* Soft clouds */}
+      <g fill={cloudFill} opacity={dark ? '0.65' : '0.9'}>
+        <ellipse cx="145" cy="108" rx="46" ry="15" />
+        <ellipse cx="178" cy="100" rx="30" ry="14" />
+        <ellipse cx="760" cy="96" rx="48" ry="14" />
+        <ellipse cx="792" cy="89" rx="26" ry="12" />
+      </g>
+
+      {/* Contrail streams behind engine */}
+      <g stroke="#38BDF8" strokeWidth="2.4" strokeLinecap="round" opacity="0.55">
+        <line x1="68" y1="138" x2="215" y2="138" strokeDasharray="10 6" />
+        <line x1="108" y1="164" x2="288" y2="164" strokeDasharray="8 6" />
+      </g>
+
+      {/* Jet Velocity Vector */}
+      <g>
+        <line x1="362" y1="68" x2="660" y2="68" stroke="#10B981" strokeWidth="3.5" strokeLinecap="round" />
+        <polygon points="664,68 646,59 646,77" fill="#10B981" />
+        <rect x="410" y="47" width="198" height="22" rx="6" fill={labelBg} stroke="#10B981" strokeWidth="1.2" />
+        <text x="509" y="62" textAnchor="middle" fill="#10B981" fontSize="11.5" fontWeight="700">
+          {bn ? 'বেগ: ৮৫০–৯২০ কিমি/ঘণ্টা' : 'Speed: 850–920 km/h'}
+        </text>
+      </g>
+
+      {/* Tail Fin */}
+      <path d="M 252 126 L 222 76 L 266 76 L 308 124 Z" fill="#0284C7" stroke="#0369A1" strokeWidth="1.6" />
+      {/* Far Horizontal Stabilizer */}
+      <path d="M 248 134 L 228 118 L 282 124 Z" fill="#94A3B8" />
+
+      {/* Main Fuselage */}
+      <path
+        d="M 248 122 L 568 122 C 622 122, 668 135, 682 146 C 674 156, 638 160, 586 160 L 298 160 C 264 160, 240 152, 232 140 Z"
+        fill="url(#jetBody)"
+        stroke="#64748B"
+        strokeWidth="1.8"
+      />
+      {/* Airline Stripe */}
+      <path d="M 242 142 L 664 142 C 672 144, 678 145, 681 146 L 242 149 Z" fill="url(#jetAccent)" opacity="0.88" />
+      {/* Cockpit Window */}
+      <path d="M 608 127 L 640 130 C 652 133, 660 137, 663 140 L 608 140 Z" fill="#0F172A" />
+      {/* Cabin Windows */}
+      {Array.from({ length: 13 }).map((_, i) => (
+        <rect key={i} x={306 + i * 22} y="130" width="9" height="8" rx="3" fill="#0284C7" opacity="0.82" />
+      ))}
+      {/* Swept Wing */}
+      <path d="M 380 148 L 492 148 L 418 192 L 368 192 Z" fill="#E2E8F0" stroke="#64748B" strokeWidth="1.6" />
+      {/* Underwing Jet Turbine Engine */}
+      <g transform="translate(426, 166)">
+        <rect x="0" y="-6" width="52" height="22" rx="8" fill="#475569" stroke="#1E293B" strokeWidth="1.4" />
+        <ellipse cx="51" cy="5" rx="4" ry="10" fill="#0F172A" />
+        <rect x="6" y="-2" width="12" height="14" rx="2" fill="#0284C7" />
+      </g>
+
+      {/* Jet Callout Labels */}
+      <g>
+        <line x1="205" y1="184" x2="292" y2="160" stroke="#0EA5E9" strokeWidth="1.6" />
+        <polygon points="294,159 283,157 286,166" fill="#0EA5E9" />
+        <rect x="66" y="176" width="210" height="26" rx="6" fill={labelBg} stroke={labelBorder} strokeWidth="1.2" />
+        <text x="171" y="193" textAnchor="middle" fill={ink} fontSize="11" fontWeight="600">
+          {bn ? 'উচ্চ আকাশ · কম বায়ুচাপ ও ঘনত্ব' : 'High Altitude · Low Air Density'}
+        </text>
+      </g>
+
+      <g>
+        <line x1="654" y1="182" x2="486" y2="176" stroke="#10B981" strokeWidth="1.6" />
+        <polygon points="484,176 494,171 494,181" fill="#10B981" />
+        <rect x="620" y="172" width="218" height="26" rx="6" fill={labelBg} stroke={labelBorder} strokeWidth="1.2" />
+        <text x="729" y="189" textAnchor="middle" fill={ink} fontSize="11" fontWeight="600">
+          {bn ? 'শক্তিশালী জেট ইঞ্জিন (High Thrust)' : 'Powerful Jet Turbine Thrust'}
+        </text>
+      </g>
+
+      {/* Lane Divider */}
+      <line x1="48" y1="224" x2="852" y2="224" stroke={labelBorder} strokeWidth="1" strokeDasharray="6 6" />
+
+      {/* ===== LANE 2: STREAMLINED BULLET TRAIN ===== */}
+      {/* Speed Lines */}
+      <g stroke="#3B82F6" strokeWidth="2.2" strokeLinecap="round" opacity="0.65">
+        <line x1="74" y1="286" x2="150" y2="286" />
+        <line x1="54" y1="308" x2="142" y2="308" />
+        <line x1="88" y1="330" x2="156" y2="330" />
+      </g>
+
+      {/* Bullet Train Velocity Vector */}
+      <g>
+        <line x1="362" y1="252" x2="546" y2="252" stroke="#3B82F6" strokeWidth="3.5" strokeLinecap="round" />
+        <polygon points="550,252 534,244 534,260" fill="#3B82F6" />
+        <rect x="136" y="240" width="212" height="22" rx="6" fill={labelBg} stroke="#3B82F6" strokeWidth="1.2" />
+        <text x="242" y="255" textAnchor="middle" fill="#3B82F6" fontSize="11.5" fontWeight="700">
+          {bn ? 'বেগ: ৩০০–৬০০ কিমি/ঘণ্টা' : 'Speed: 300–600 km/h'}
+        </text>
+      </g>
+
+      {/* Rear Coach */}
+      <rect x="168" y="274" width="208" height="62" rx="8" fill="url(#bulletTrain)" stroke="#1E40AF" strokeWidth="1.8" />
+      {[184, 224, 264, 304, 344].map((wx) => (
+        <rect key={wx} x={wx} y="290" width="24" height="19" rx="4" fill="url(#winGlass)" opacity="0.92" />
+      ))}
+      <rect x="168" y="318" width="208" height="5" fill="#F8FAFC" opacity="0.88" />
+      <rect x="376" y="286" width="14" height="44" fill="#334155" />
+
+      {/* Streamlined Aerodynamic Nose */}
+      <path
+        d="M 390 274 L 560 274 C 618 274, 672 300, 696 324 C 700 331, 695 336, 684 336 L 390 336 Z"
+        fill="url(#bulletTrain)"
+        stroke="#1E40AF"
+        strokeWidth="2"
+      />
+      <path d="M 390 318 L 689 318 C 692 320, 694 322, 696 324 L 390 324 Z" fill="#EF4444" />
+      <path d="M 556 283 L 598 283 C 620 290, 636 300, 644 309 L 556 309 Z" fill="url(#winGlass)" stroke="#0284C7" strokeWidth="1.2" />
+      {[412, 456, 500].map((wx) => (
+        <rect key={wx} x={wx} y="290" width="26" height="19" rx="4" fill="url(#winGlass)" opacity="0.92" />
+      ))}
+      <ellipse cx="688" cy="328" rx="5.5" ry="3.2" fill="#FEF08A" />
+
+      {/* Bogies & Steel Track */}
+      {[204, 236, 322, 354, 434, 466, 588, 620].map((cx) => (
+        <g key={cx}>
+          <circle cx={cx} cy="341" r="8.5" fill="#1E293B" stroke="#94A3B8" strokeWidth="2" />
+          <circle cx={cx} cy="341" r="2.8" fill="#E2E8F0" />
+        </g>
+      ))}
+      <rect x="58" y="350" width="784" height="5" rx="2" fill={rail} />
+      {Array.from({ length: 24 }).map((_, i) => (
+        <rect key={i} x={70 + i * 32} y="355" width="16" height="4.5" rx="1" fill={dark ? '#57534E' : '#94A3B8'} />
+      ))}
+
+      {/* Train Callout */}
+      <g>
+        <line x1="712" y1="296" x2="652" y2="306" stroke="#3B82F6" strokeWidth="1.6" />
+        <polygon points="650,306 660,300 661,310" fill="#3B82F6" />
+        <rect x="692" y="270" width="166" height="26" rx="6" fill={labelBg} stroke={labelBorder} strokeWidth="1.2" />
+        <text x="775" y="287" textAnchor="middle" fill={ink} fontSize="11" fontWeight="600">
+          {bn ? 'রেললাইন · ঘর্ষণ খুবই কম' : 'Steel Rail · Low Friction'}
+        </text>
+      </g>
+
+      {/* ===== BOTTOM VISUAL SPEED RATIO PANEL ===== */}
+      <g transform="translate(88, 378)">
+        <rect
+          x="0"
+          y="0"
+          width="724"
+          height="82"
+          rx="12"
+          fill={dark ? 'rgba(15,23,42,0.72)' : 'rgba(241,245,249,0.92)'}
+          stroke={labelBorder}
+          strokeWidth="1.2"
+        />
+        <text x="20" y="22" fill={muted} fontSize="11" fontWeight="700">
+          {bn ? 'সর্বোচ্চ গতির সরাসরি অনুপাত (km/h)' : 'Cruising Speed Ratio Comparison (km/h)'}
+        </text>
+
+        {/* Plane Bar */}
+        <text x="20" y="45" fill={ink} fontSize="11.5" fontWeight="600">
+          {bn ? 'জেট বিমান' : 'Jet Plane'}
+        </text>
+        <rect x="118" y="34" width="440" height="14" rx="7" fill={dark ? '#1E293B' : '#E2E8F0'} />
+        <rect x="118" y="34" width="415" height="14" rx="7" fill="#10B981" />
+        <text x="568" y="45" fill="#10B981" fontSize="11.5" fontWeight="700">
+          ~900 km/h
+        </text>
+
+        {/* Train Bar */}
+        <text x="20" y="68" fill={ink} fontSize="11.5" fontWeight="600">
+          {bn ? 'বুলেট ট্রেন' : 'Bullet Train'}
+        </text>
+        <rect x="118" y="57" width="440" height="14" rx="7" fill={dark ? '#1E293B' : '#E2E8F0'} />
+        <rect x="118" y="57" width="175" height="14" rx="7" fill="#3B82F6" />
+        <text x="568" y="68" fill="#3B82F6" fontSize="11.5" fontWeight="700">
+          ~350 km/h
+        </text>
+
+        {/* Verdict Tag */}
+        <rect
+          x="640"
+          y="22"
+          width="68"
+          height="46"
+          rx="8"
+          fill={dark ? 'rgba(16,185,129,0.16)' : 'rgba(16,185,129,0.12)'}
+          stroke="#10B981"
+          strokeWidth="1.2"
+        />
+        <text x="674" y="43" textAnchor="middle" fill="#10B981" fontSize="14" fontWeight="800">
+          ~2.5×
+        </text>
+        <text x="674" y="58" textAnchor="middle" fill={muted} fontSize="9.5" fontWeight="600">
+          {bn ? 'প্লেন দ্রুত' : 'faster'}
+        </text>
+      </g>
+    </g>
+  );
+}
+
 export function TrainVsBusScene({ language, dark }: SceneProps) {
   const bn = language === 'bn';
   const ink = dark ? '#E2E8F0' : '#1E293B';

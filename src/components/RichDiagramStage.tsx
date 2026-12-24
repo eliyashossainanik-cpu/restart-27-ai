@@ -6,6 +6,7 @@ import {
   ElectricCircuitScene,
   OpticsLensScene,
   TrainVsBusScene,
+  TrainVsPlaneScene,
 } from './richDiagrams/scenesA';
 import {
   AtomBohrScene,
@@ -30,6 +31,8 @@ export function RichDiagramStage({
 }: RichDiagramStageProps) {
   const scene = (() => {
     switch (diagramId) {
+      case 'train_vs_plane':
+        return <TrainVsPlaneScene language={language} dark={dark} />;
       case 'train_vs_bus':
         return <TrainVsBusScene language={language} dark={dark} />;
       case 'cricket_bat_ball':
@@ -62,8 +65,9 @@ export function RichDiagramStage({
       }`}
     >
       <svg
+        key={diagramId}
         viewBox="0 0 900 476"
-        className="h-full max-h-[560px] w-full select-none"
+        className="diagram-sketch-in h-full max-h-[560px] w-full select-none"
         role="img"
         aria-label={diagramId.replace(/_/g, ' ')}
       >
