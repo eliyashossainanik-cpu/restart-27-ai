@@ -2,65 +2,65 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-display: "Manrope", "Plus Jakarta Sans", "Hind Siliguri", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: "Plus Jakarta Sans", "Manrope", "Hind Siliguri", ui-sans-serif, system-ui, sans-serif;
-  --font-bn: "Hind Siliguri", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Sora", "Anek Bangla", "Hind Siliguri", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", "Anek Bangla", "Hind Siliguri", ui-sans-serif, system-ui, sans-serif;
+  --font-bn: "Anek Bangla", "Hind Siliguri", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
-/* RESTART AI Design Tokens — synced with https://r27ai.pages.dev/ */
+/* RESTART AI Design Tokens — Flagship Academic EdTech Palette (Midnight Navy · Electric Blue · Emerald Teal) */
 :root {
-  --paper-bg: #f7f3ea;
-  --paper-rule: rgba(120, 108, 90, 0.14);
-  --grid-line: rgba(120, 108, 90, 0.12);
-  --grid-major: rgba(120, 108, 90, 0.22);
+  --paper-bg: #f4f7fb;
+  --paper-rule: rgba(37, 99, 235, 0.06);
+  --grid-line: rgba(15, 23, 42, 0.055);
+  --grid-major: rgba(37, 99, 235, 0.11);
   --surface: #ffffff;
-  --surface-muted: #f2ece0;
-  --surface-subtle: #faf7f0;
-  --ink: #1c1917;
-  --ink-muted: #57534e;
-  --ink-faint: #78716c;
-  --border-hairline: rgba(28, 25, 23, 0.11);
-  --border-strong: rgba(28, 25, 23, 0.2);
-  --crimson: #b91c1c;
-  --crimson-hover: #991b1b;
-  --crimson-soft: #fef2f2;
-  --crimson-border: rgba(185, 28, 28, 0.28);
-  --sage: #15803d;
-  --sage-soft: #dcfce7;
+  --surface-muted: #edf2f9;
+  --surface-subtle: #f8fafc;
+  --ink: #0f172a;
+  --ink-muted: #475569;
+  --ink-faint: #64748b;
+  --border-hairline: rgba(15, 23, 42, 0.09);
+  --border-strong: rgba(15, 23, 42, 0.16);
+  --crimson: #1d4ed8;
+  --crimson-hover: #1e40af;
+  --crimson-soft: rgba(37, 99, 235, 0.08);
+  --crimson-border: rgba(37, 99, 235, 0.24);
+  --sage: #059669;
+  --sage-soft: rgba(16, 185, 129, 0.12);
   --sage-badge-bg: #d1fae5;
   --sage-badge-ink: #065f46;
-  --caption-bg: #f5ebd6;
-  --caption-border: rgba(180, 134, 37, 0.35);
-  --caption-ink: #1c1917;
-  --board-bg: #fdfbf6;
+  --caption-bg: #eff6ff;
+  --caption-border: rgba(37, 99, 235, 0.2);
+  --caption-ink: #0f172a;
+  --board-bg: #ffffff;
 }
 
 .dark {
-  --paper-bg: #121110;
-  --paper-rule: rgba(255, 248, 235, 0.055);
-  --grid-line: rgba(255, 248, 235, 0.05);
-  --grid-major: rgba(255, 248, 235, 0.1);
-  --surface: #1b1917;
-  --surface-muted: #24211e;
-  --surface-subtle: #1f1c1a;
-  --ink: #f5f2eb;
-  --ink-muted: #a8a29e;
-  --ink-faint: #878079;
-  --border-hairline: rgba(255, 248, 235, 0.11);
-  --border-strong: rgba(255, 248, 235, 0.2);
-  --crimson: #dc2626;
-  --crimson-hover: #ef4444;
-  --crimson-soft: rgba(220, 38, 38, 0.16);
-  --crimson-border: rgba(220, 38, 38, 0.42);
-  --sage: #4ade80;
-  --sage-soft: rgba(21, 128, 61, 0.2);
-  --sage-badge-bg: rgba(16, 185, 129, 0.18);
+  --paper-bg: #070d19;
+  --paper-rule: rgba(56, 189, 248, 0.045);
+  --grid-line: rgba(148, 163, 184, 0.055);
+  --grid-major: rgba(56, 189, 248, 0.11);
+  --surface: #0e1729;
+  --surface-muted: #142038;
+  --surface-subtle: #0b1322;
+  --ink: #f1f5f9;
+  --ink-muted: #94a3b8;
+  --ink-faint: #64748b;
+  --border-hairline: rgba(148, 163, 184, 0.12);
+  --border-strong: rgba(148, 163, 184, 0.22);
+  --crimson: #38bdf8;
+  --crimson-hover: #7dd3fc;
+  --crimson-soft: rgba(56, 189, 248, 0.12);
+  --crimson-border: rgba(56, 189, 248, 0.34);
+  --sage: #34d399;
+  --sage-soft: rgba(16, 185, 129, 0.14);
+  --sage-badge-bg: rgba(16, 185, 129, 0.16);
   --sage-badge-ink: #6ee7b7;
-  --caption-bg: #24201b;
-  --caption-border: rgba(255, 248, 235, 0.12);
-  --caption-ink: #f5f2eb;
-  --board-bg: #161412;
+  --caption-bg: #111c32;
+  --caption-border: rgba(56, 189, 248, 0.2);
+  --caption-ink: #f1f5f9;
+  --board-bg: #0a1220;
 }
 
 @layer base {
@@ -68,9 +68,18 @@
   body {
     background-color: var(--paper-bg);
     color: var(--ink);
-    font-family: "Plus Jakarta Sans", "Hind Siliguri", system-ui, -apple-system, sans-serif;
+    font-family: "Plus Jakarta Sans", "Anek Bangla", "Hind Siliguri", system-ui, -apple-system, sans-serif;
+    font-optical-sizing: auto;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     overflow-x: hidden;
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* Give Bengali script generous vertical matra rhythm & rich headline clarity */
+  html[lang="bn"] body {
+    line-height: 1.56;
   }
 
   button,
@@ -79,21 +88,27 @@
   }
 }
 
-/* Signature horizontal ruled notebook paper background */
+/* Luminous modern academic backdrop with subtle blue/emerald ambient aurora + faint dot grid */
 .notebook-backdrop,
 .notebook-paper {
   background-color: var(--paper-bg);
-  background-image: repeating-linear-gradient(
-    to bottom,
-    transparent 0px,
-    transparent 39px,
-    var(--paper-rule) 39px,
-    var(--paper-rule) 40px
-  );
+  background-image:
+    radial-gradient(ellipse 72% 48% at 18% -4%, rgba(37, 99, 235, 0.11), transparent 60%),
+    radial-gradient(ellipse 64% 44% at 88% 0%, rgba(16, 185, 129, 0.09), transparent 58%),
+    radial-gradient(var(--paper-rule) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 24px 24px;
   background-attachment: local;
 }
 
-/* Fine dual-line drafting grid matching r27ai whiteboard */
+.dark .notebook-backdrop,
+.dark .notebook-paper {
+  background-image:
+    radial-gradient(ellipse 72% 48% at 18% -4%, rgba(37, 99, 235, 0.22), transparent 60%),
+    radial-gradient(ellipse 64% 44% at 88% 0%, rgba(16, 185, 129, 0.14), transparent 58%),
+    radial-gradient(var(--paper-rule) 1px, transparent 1px);
+}
+
+/* Clean precision architectural drafting grid for whiteboard & hero canvas */
 .whiteboard-grid,
 .academic-grid {
   background-color: var(--board-bg);
@@ -192,7 +207,7 @@ input[type="range"].studio-slider::-moz-range-thumb {
 }
 
 .restart-katex .katex .text {
-  font-family: "Hind Siliguri", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  font-family: "Anek Bangla", "Hind Siliguri", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
 }
 
 .restart-katex .katex-display {

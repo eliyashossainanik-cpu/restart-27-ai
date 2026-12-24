@@ -29,7 +29,7 @@ export function PWAInstallButton({ language, variant = 'header' }: PWAInstallBut
       : variant === 'sidebar'
         ? 'flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-[var(--ink-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--ink)] transition-colors'
         : variant === 'card'
-          ? 'inline-flex items-center justify-center gap-2 rounded-lg border border-[var(--crimson-border)] bg-[var(--crimson-soft)] px-4 py-2 text-sm font-semibold text-[var(--crimson)] hover:bg-[var(--crimson)] hover:text-white transition-colors'
+          ? 'inline-flex items-center justify-center gap-2 rounded-lg border border-[var(--crimson-border)] bg-[var(--crimson-soft)] px-4 py-2 text-sm font-semibold text-[var(--crimson)] hover:border-transparent hover:bg-gradient-to-r hover:from-blue-600 hover:to-teal-500 hover:text-white transition-all'
           : 'hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-semibold text-[var(--ink-muted)] hover:border-[var(--crimson-border)] hover:text-[var(--crimson)] transition-colors whitespace-nowrap shrink-0';
 
   return (

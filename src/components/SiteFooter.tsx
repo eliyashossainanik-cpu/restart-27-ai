@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ShieldCheck, X } from 'lucide-react';
 import { PWAInstallButton } from './PWAInstallButton';
 import { APP_VERSION } from '../config/appVersion';
+import { BrandLogo } from './BrandLogo';
 
 interface SiteFooterProps {
   language: 'bn' | 'en';
@@ -11,34 +12,32 @@ interface SiteFooterProps {
   onSignIn: () => void;
 }
 
-const LOGO_PATH = '/assets/aistudio/photo_2026-07-19_01-35-00_8d4fdb9b.jpg';
-
 export function SiteFooter({ language, onNavigate, isAdmin, isSignedIn, onSignIn }: SiteFooterProps) {
   const [legalModal, setLegalModal] = useState<'privacy' | 'terms' | 'about' | null>(null);
 
   return (
     <>
-      <footer className="mt-12 border-t border-[var(--border-hairline)] bg-[var(--surface-subtle)]">
-        <div className="mx-auto max-w-[1400px] px-4 py-8 sm:px-6">
+      <footer className="relative mt-12 border-t border-[var(--border-hairline)] bg-[var(--surface-subtle)]">
+        <div
+          className="pointer-events-none absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-sky-500/40 to-transparent"
+          aria-hidden="true"
+        />
+        <div className="mx-auto max-w-[1400px] px-4 py-9 sm:px-6">
           <div className="grid grid-cols-2 gap-8 md:grid-cols-4">
             {/* Brand */}
             <div className="col-span-2 md:col-span-1">
-              <div className="flex items-center gap-2">
-                <span className="flex h-7 w-[108px] items-center justify-center overflow-hidden rounded-md bg-[#1C1917] px-1.5 shadow-sm dark:bg-[#F5F2EB]">
-                  <img
-                    src={LOGO_PATH}
-                    alt="RESTART AI"
-                    className="h-[96px] w-[96px] max-w-none scale-[1.16] object-contain mix-blend-screen dark:mix-blend-multiply dark:invert"
-                  />
-                </span>
-                <span className="font-mono text-[11px] font-bold tracking-wide text-[var(--crimson)]">
-                  AI
-                </span>
-              </div>
-              <p className="mt-3 max-w-xs text-xs leading-relaxed text-[var(--ink-muted)]">
+              <button
+                type="button"
+                onClick={() => onNavigate('video')}
+                className="transition-transform hover:scale-[1.015] active:scale-[0.99]"
+                aria-label="RESTART AI"
+              >
+                <BrandLogo size="sm" showSubtitle />
+              </button>
+              <p className="mt-3.5 max-w-xs text-xs leading-relaxed text-[var(--ink-muted)]">
                 {language === 'bn'
                   ? 'বাংলাদেশের শিক্ষার্থীদের জন্য পরিষ্কার ২ডি চিত্র, হোয়াইটবোর্ড ও স্পষ্ট বাংলা ভয়েসসহ স্মার্ট শিক্ষা স্টুডিও।'
-                  : 'A warm bilingual classroom combining crisp 2D diagrams, interactive whiteboard, clear narration, and study notes.'}
+                  : 'A modern bilingual classroom combining crisp 2D diagrams, interactive whiteboard, clear narration, and study notes.'}
               </p>
             </div>
 

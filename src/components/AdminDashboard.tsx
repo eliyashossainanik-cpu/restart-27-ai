@@ -48,6 +48,7 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { APP_BUILD_DATE, APP_VERSION } from '../config/appVersion';
 import { AdminTelemetryDeck, type ServerHealthPayload } from './AdminTelemetryDeck';
+import { BrandLogo } from './BrandLogo';
 
 interface AdminUserRow {
   uid: string;
@@ -134,7 +135,7 @@ const SECTION_META: Record<AdminSectionTab, { label: string; subtitle: string }>
 };
 
 const PANEL_CARD =
-  'rounded-2xl border border-white/[0.08] bg-[#161513] shadow-[inset_0_1px_0_rgba(255,255,255,0.045)]';
+  'rounded-2xl border border-white/[0.08] bg-[#0E1729] shadow-[inset_0_1px_0_rgba(255,255,255,0.045)]';
 
 export function AdminDashboard(_props: AdminDashboardProps) {
   const {
@@ -448,15 +449,15 @@ export function AdminDashboard(_props: AdminDashboardProps) {
 
   if (!user) {
     return (
-      <div className="mx-auto max-w-md rounded-2xl border border-white/[0.08] bg-[#121110] p-8 text-center text-[#F6F3EE] shadow-[0_24px_80px_-24px_rgba(0,0,0,0.8)]">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-rose-500/25 bg-rose-500/10 text-rose-400">
+      <div className="mx-auto max-w-md rounded-2xl border border-white/[0.08] bg-[#0B1322] p-8 text-center text-[#F1F5F9] shadow-[0_24px_80px_-24px_rgba(0,0,0,0.8)]">
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-sky-400/30 bg-gradient-to-br from-blue-600/25 to-emerald-500/20 text-sky-300">
           <ShieldCheck className="h-6 w-6" />
         </div>
-        <h2 className="mt-4 font-display text-xl font-bold tracking-tight text-[#F6F3EE]">
+        <h2 className="mt-4 font-display text-xl font-bold tracking-tight text-[#F1F5F9]">
           RESTART AI Operations Console
         </h2>
-        <p className="mt-2 text-sm text-[#A8A29E]">
-          Sign in with Google using <span className="font-mono text-[#F6F3EE]">{INITIAL_ADMIN_EMAIL}</span> to access live model telemetry, quota controls, and platform administration.
+        <p className="mt-2 text-sm text-[#94A3B8]">
+          Sign in with Google using <span className="font-mono text-[#F1F5F9]">{INITIAL_ADMIN_EMAIL}</span> to access live model telemetry, quota controls, and platform administration.
         </p>
         {authError && (
           <p className="mt-3 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs font-medium text-rose-300">
@@ -467,27 +468,27 @@ export function AdminDashboard(_props: AdminDashboardProps) {
           type="button"
           onClick={() => void signInWithGoogle()}
           disabled={signingIn}
-          className="mt-6 inline-flex items-center gap-2 rounded-lg bg-[#F6F3EE] px-5 py-2.5 text-sm font-semibold text-[#121110] transition-colors hover:bg-white disabled:opacity-60"
+          className="mt-6 inline-flex items-center gap-2 rounded-lg bg-gradient-to-r from-blue-600 to-teal-500 px-5 py-2.5 text-sm font-semibold text-white shadow-sm shadow-blue-600/25 transition-all hover:from-blue-500 hover:to-teal-400 disabled:opacity-60"
         >
           <LogIn className="h-4 w-4" />
           <span>Continue with Google</span>
         </button>
-        <p className="mt-5 font-mono text-[11px] text-[#78716C]">{APP_VERSION}</p>
+        <p className="mt-5 font-mono text-[11px] text-[#64748B]">{APP_VERSION}</p>
       </div>
     );
   }
 
   if (!isAdmin) {
     return (
-      <div className="mx-auto max-w-md rounded-2xl border border-white/[0.08] bg-[#121110] p-8 text-center text-[#F6F3EE] shadow-[0_24px_80px_-24px_rgba(0,0,0,0.8)]">
+      <div className="mx-auto max-w-md rounded-2xl border border-white/[0.08] bg-[#0B1322] p-8 text-center text-[#F1F5F9] shadow-[0_24px_80px_-24px_rgba(0,0,0,0.8)]">
         <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-amber-500/25 bg-amber-500/10 text-amber-400">
           <Lock className="h-6 w-6" />
         </div>
-        <h2 className="mt-4 font-display text-lg font-bold tracking-tight text-[#F6F3EE]">
+        <h2 className="mt-4 font-display text-lg font-bold tracking-tight text-[#F1F5F9]">
           Administrator Access Required
         </h2>
-        <p className="mt-2 text-sm text-[#A8A29E]">
-          You are signed in as <span className="font-mono text-[#F6F3EE]">{user.email || 'student account'}</span>. Switch to <span className="font-mono text-[#F6F3EE]">{INITIAL_ADMIN_EMAIL}</span> to open the Operations Console.
+        <p className="mt-2 text-sm text-[#94A3B8]">
+          You are signed in as <span className="font-mono text-[#F1F5F9]">{user.email || 'student account'}</span>. Switch to <span className="font-mono text-[#F1F5F9]">{INITIAL_ADMIN_EMAIL}</span> to open the Operations Console.
         </p>
         <button
           type="button"
@@ -496,7 +497,7 @@ export function AdminDashboard(_props: AdminDashboardProps) {
             await signInWithGoogle();
           }}
           disabled={signingIn}
-          className="mt-5 inline-flex items-center gap-2 rounded-lg border border-white/[0.14] bg-white/[0.06] px-4 py-2 text-xs font-semibold text-[#F6F3EE] transition-colors hover:bg-white/[0.1] disabled:opacity-60"
+          className="mt-5 inline-flex items-center gap-2 rounded-lg border border-white/[0.14] bg-white/[0.06] px-4 py-2 text-xs font-semibold text-[#F1F5F9] transition-colors hover:bg-white/[0.1] disabled:opacity-60"
         >
           <LogOut className="h-3.5 w-3.5" />
           <span>Switch Google Account</span>
@@ -729,24 +730,17 @@ export function AdminDashboard(_props: AdminDashboardProps) {
   ];
 
   return (
-    <div className="overflow-hidden rounded-[20px] border border-white/[0.09] bg-[#0E0D0C] text-[#F6F3EE] shadow-[0_28px_90px_-30px_rgba(0,0,0,0.85)]">
+    <div className="overflow-hidden rounded-[20px] border border-white/[0.09] bg-[#070D19] text-[#F1F5F9] shadow-[0_28px_90px_-30px_rgba(0,0,0,0.85)]">
       <div className="grid grid-cols-1 lg:grid-cols-[248px_minmax(0,1fr)]">
         {/* Left Obsidian Operations Sidebar */}
-        <aside className="flex flex-col justify-between border-b border-white/[0.07] bg-[#121110] p-4 lg:border-r lg:border-b-0">
+        <aside className="flex flex-col justify-between border-b border-white/[0.07] bg-[#0B1322] p-4 lg:border-r lg:border-b-0">
           <div>
             {/* Brand Header */}
-            <div className="flex items-center justify-between gap-2 px-1.5 pb-5">
-              <div className="flex min-w-0 items-center gap-2.5">
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-rose-500/25 bg-gradient-to-br from-rose-500/20 to-amber-500/10 text-rose-400">
-                  <ShieldCheck className="h-4 w-4" />
-                </div>
-                <div className="min-w-0">
-                  <p className="truncate font-display text-sm font-bold tracking-tight text-[#F6F3EE]">
-                    RESTART AI
-                  </p>
-                  <p className="text-[11px] font-medium text-[#78716C]">Operations Console</p>
-                </div>
-              </div>
+            <div className="px-1.5 pb-5">
+              <BrandLogo size="sm" forceDark />
+              <p className="mt-1.5 pl-[42px] font-mono text-[9.5px] font-semibold uppercase tracking-[0.18em] text-[#64748B]">
+                Operations Console
+              </p>
             </div>
 
             {/* Navigation */}
@@ -764,14 +758,14 @@ export function AdminDashboard(_props: AdminDashboardProps) {
                     onClick={() => setActiveSection(item.id)}
                     className={`flex items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium transition-all ${
                       active
-                        ? 'bg-white/[0.08] text-[#F6F3EE] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
-                        : 'text-[#A8A29E] hover:bg-white/[0.04] hover:text-[#F6F3EE]'
+                        ? 'border border-sky-400/25 bg-gradient-to-r from-blue-600/20 to-teal-500/10 text-[#F1F5F9] shadow-[inset_0_1px_0_rgba(56,189,248,0.12)]'
+                        : 'border border-transparent text-[#94A3B8] hover:bg-white/[0.04] hover:text-[#F1F5F9]'
                     }`}
                   >
                     <span className="flex min-w-0 items-center gap-2.5">
                       <Icon
                         className={`h-4 w-4 shrink-0 ${
-                          active ? 'text-rose-400' : 'text-[#78716C]'
+                          active ? 'text-sky-400' : 'text-[#64748B]'
                         }`}
                       />
                       <span className="truncate">{item.label}</span>
@@ -779,7 +773,7 @@ export function AdminDashboard(_props: AdminDashboardProps) {
                     {typeof item.count === 'number' && (
                       <span
                         className={`shrink-0 font-mono text-[11px] tabular-nums ${
-                          active ? 'text-[#F6F3EE]' : 'text-[#78716C]'
+                          active ? 'text-[#F1F5F9]' : 'text-[#64748B]'
                         }`}
                       >
                         {item.count}
@@ -793,9 +787,9 @@ export function AdminDashboard(_props: AdminDashboardProps) {
 
           {/* Sidebar System Summary & Build Version */}
           <div className="mt-6 hidden space-y-3 border-t border-white/[0.07] pt-4 lg:block">
-            <div className="rounded-xl border border-white/[0.06] bg-[#0E0D0C] p-3 text-xs">
+            <div className="rounded-xl border border-white/[0.06] bg-[#070D19] p-3 text-xs">
               <div className="flex items-center justify-between">
-                <span className="text-[#78716C]">Key Pool</span>
+                <span className="text-[#64748B]">Key Pool</span>
                 <span
                   className={`font-mono font-semibold ${
                     keyPoolSize > 0 ? 'text-emerald-400' : 'text-rose-400'
@@ -805,27 +799,27 @@ export function AdminDashboard(_props: AdminDashboardProps) {
                 </span>
               </div>
               <div className="mt-2 flex items-center justify-between">
-                <span className="text-[#78716C]">Voice Mode</span>
-                <span className="font-mono text-[11px] uppercase text-[#E7E5E4]">{voiceMode}</span>
+                <span className="text-[#64748B]">Voice Mode</span>
+                <span className="font-mono text-[11px] uppercase text-[#E2E8F0]">{voiceMode}</span>
               </div>
               <div className="mt-2 flex items-center justify-between">
-                <span className="text-[#78716C]">Today Used</span>
+                <span className="text-[#64748B]">Today Used</span>
                 <span className="font-mono font-semibold text-amber-300 tabular-nums">
                   {todayUsedAllUsers}
                 </span>
               </div>
             </div>
 
-            <div className="flex items-center justify-between gap-2 px-1 font-mono text-[11px] text-[#78716C]">
-              <span className="font-semibold text-[#D6D3D1]">{APP_VERSION}</span>
+            <div className="flex items-center justify-between gap-2 px-1 font-mono text-[11px] text-[#64748B]">
+              <span className="font-semibold text-[#CBD5E1]">{APP_VERSION}</span>
               <span>{APP_BUILD_DATE}</span>
             </div>
 
             <div className="border-t border-white/[0.06] px-1 pt-3">
-              <p className="truncate text-xs font-semibold text-[#F6F3EE]">
+              <p className="truncate text-xs font-semibold text-[#F1F5F9]">
                 {user.displayName || 'Administrator'}
               </p>
-              <p className="truncate font-mono text-[10.5px] text-[#78716C]">
+              <p className="truncate font-mono text-[10.5px] text-[#64748B]">
                 {user.email || INITIAL_ADMIN_EMAIL}
               </p>
             </div>
@@ -833,23 +827,23 @@ export function AdminDashboard(_props: AdminDashboardProps) {
         </aside>
 
         {/* Main Workspace Viewport */}
-        <div className="flex min-w-0 flex-col bg-[#0E0D0C]">
+        <div className="flex min-w-0 flex-col bg-[#070D19]">
           {/* Top Breadcrumb Bar */}
-          <header className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] bg-[#121110]/85 px-5 py-4 backdrop-blur-sm">
+          <header className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] bg-[#0B1322]/85 px-5 py-4 backdrop-blur-sm">
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2 text-xs text-[#78716C]">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-[#64748B]">
                 <span className="font-medium">Admin</span>
-                <ChevronRight className="h-3.5 w-3.5 text-[#57534E]" />
-                <span className="font-display text-sm font-bold text-[#F6F3EE]">
+                <ChevronRight className="h-3.5 w-3.5 text-[#475569]" />
+                <span className="font-display text-sm font-bold text-[#F1F5F9]">
                   {currentMeta.label}
                 </span>
-                <span className="text-[#57534E]" aria-hidden="true">
+                <span className="text-[#475569]" aria-hidden="true">
                   ·
                 </span>
-                <span className="font-mono text-[11px] font-medium text-[#A8A29E]">
+                <span className="font-mono text-[11px] font-medium text-[#94A3B8]">
                   {APP_VERSION}
                 </span>
-                <span className="text-[#57534E]" aria-hidden="true">
+                <span className="text-[#475569]" aria-hidden="true">
                   ·
                 </span>
                 <span
@@ -869,11 +863,11 @@ export function AdminDashboard(_props: AdminDashboardProps) {
                       : 'Nominal'}
                 </span>
               </div>
-              <p className="mt-1 truncate text-xs text-[#A8A29E]">{currentMeta.subtitle}</p>
+              <p className="mt-1 truncate text-xs text-[#94A3B8]">{currentMeta.subtitle}</p>
             </div>
 
             <div className="flex shrink-0 items-center gap-2.5">
-              <span className="hidden font-mono text-xs text-[#78716C] tabular-nums sm:inline">
+              <span className="hidden font-mono text-xs text-[#64748B] tabular-nums sm:inline">
                 {clockText}
               </span>
               <button
@@ -882,7 +876,7 @@ export function AdminDashboard(_props: AdminDashboardProps) {
                 className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
                   autoRefresh
                     ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300'
-                    : 'border-white/[0.1] bg-white/[0.03] text-[#D6D3D1] hover:border-white/[0.2] hover:bg-white/[0.06]'
+                    : 'border-white/[0.1] bg-white/[0.03] text-[#CBD5E1] hover:border-white/[0.2] hover:bg-white/[0.06]'
                 }`}
               >
                 <Radio className="h-3.5 w-3.5" />
@@ -892,7 +886,7 @@ export function AdminDashboard(_props: AdminDashboardProps) {
                 type="button"
                 onClick={() => void loadAll()}
                 disabled={loading}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#F6F3EE] px-3.5 py-1.5 text-xs font-semibold text-[#121110] whitespace-nowrap transition-colors hover:bg-white disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-blue-600 to-teal-500 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm shadow-blue-600/20 whitespace-nowrap transition-all hover:from-blue-500 hover:to-teal-400 disabled:opacity-60"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
                 <span>Refresh &amp; Probe</span>
@@ -949,11 +943,11 @@ export function AdminDashboard(_props: AdminDashboardProps) {
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <h2 className="flex items-center gap-2 font-display text-[15px] font-bold tracking-tight text-[#F6F3EE]">
-                        <Sparkles className="h-4 w-4 text-rose-400" />
+                      <h2 className="flex items-center gap-2 font-display text-[15px] font-bold tracking-tight text-[#F1F5F9]">
+                        <Sparkles className="h-4 w-4 text-sky-400" />
                         Live Website Configuration
                       </h2>
-                      <p className="mt-0.5 text-xs text-[#A8A29E]">
+                      <p className="mt-0.5 text-xs text-[#94A3B8]">
                         Synced directly to Firestore global settings — takes effect immediately
                       </p>
                     </div>
@@ -976,7 +970,7 @@ export function AdminDashboard(_props: AdminDashboardProps) {
                     <button
                       type="button"
                       onClick={applyFreeLaunchPreset}
-                      className="rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-[#0E0D0C] transition-colors hover:bg-emerald-400"
+                      className="rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-[#070D19] transition-colors hover:bg-emerald-400"
                     >
                       Apply 100+ Free Preset
                     </button>
@@ -984,7 +978,7 @@ export function AdminDashboard(_props: AdminDashboardProps) {
 
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div>
-                      <label className="block text-xs font-medium text-[#D6D3D1]">
+                      <label className="block text-xs font-medium text-[#CBD5E1]">
                         Daily Quota Limit (0 = Unlimited)
                       </label>
                       <input
@@ -993,20 +987,20 @@ export function AdminDashboard(_props: AdminDashboardProps) {
                         max={5000}
                         value={defaultLimit}
                         onChange={(e) => setDefaultLimit(e.target.value)}
-                        className="mt-1.5 w-full rounded-lg border border-white/[0.1] bg-[#100F0E] px-3 py-2 font-mono text-sm text-[#F6F3EE] tabular-nums focus:border-rose-400 focus:outline-none"
+                        className="mt-1.5 w-full rounded-lg border border-white/[0.1] bg-[#0A1120] px-3 py-2 font-mono text-sm text-[#F1F5F9] tabular-nums focus:border-sky-400 focus:outline-none"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-[#D6D3D1]">
+                      <label className="block text-xs font-medium text-[#CBD5E1]">
                         <span className="inline-flex items-center gap-1.5">
-                          <Volume2 className="h-3.5 w-3.5 text-[#A8A29E]" />
+                          <Volume2 className="h-3.5 w-3.5 text-[#94A3B8]" />
                           Teacher Voice Engine
                         </span>
                       </label>
                       <select
                         value={voiceMode}
                         onChange={(e) => setVoiceMode(e.target.value as 'hd' | 'standard' | 'disabled')}
-                        className="mt-1.5 w-full rounded-lg border border-white/[0.1] bg-[#100F0E] px-3 py-2 text-sm text-[#F6F3EE] focus:border-rose-400 focus:outline-none"
+                        className="mt-1.5 w-full rounded-lg border border-white/[0.1] bg-[#0A1120] px-3 py-2 text-sm text-[#F1F5F9] focus:border-sky-400 focus:outline-none"
                       >
                         <option value="hd">HD Gemini + Fast MP3 Fallback</option>
                         <option value="standard">Fast MP3 Only (Save Quota)</option>
@@ -1016,7 +1010,7 @@ export function AdminDashboard(_props: AdminDashboardProps) {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-medium text-[#D6D3D1]">
+                    <label className="block text-xs font-medium text-[#CBD5E1]">
                       Announcement Banner (Bengali Copy)
                     </label>
                     <input
@@ -1025,12 +1019,12 @@ export function AdminDashboard(_props: AdminDashboardProps) {
                       value={announcementBn}
                       onChange={(e) => setAnnouncementBn(e.target.value)}
                       placeholder="Optional notice shown to Bengali-mode students"
-                      className="mt-1.5 w-full rounded-lg border border-white/[0.1] bg-[#100F0E] px-3 py-2 text-sm text-[#F6F3EE] placeholder:text-[#78716C] focus:border-rose-400 focus:outline-none"
+                      className="mt-1.5 w-full rounded-lg border border-white/[0.1] bg-[#0A1120] px-3 py-2 text-sm text-[#F1F5F9] placeholder:text-[#64748B] focus:border-sky-400 focus:outline-none"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-medium text-[#D6D3D1]">
+                    <label className="block text-xs font-medium text-[#CBD5E1]">
                       Announcement Banner (English Copy)
                     </label>
                     <input
@@ -1039,12 +1033,12 @@ export function AdminDashboard(_props: AdminDashboardProps) {
                       value={announcementEn}
                       onChange={(e) => setAnnouncementEn(e.target.value)}
                       placeholder="Optional notice shown to English-mode students"
-                      className="mt-1.5 w-full rounded-lg border border-white/[0.1] bg-[#100F0E] px-3 py-2 text-sm text-[#F6F3EE] placeholder:text-[#78716C] focus:border-rose-400 focus:outline-none"
+                      className="mt-1.5 w-full rounded-lg border border-white/[0.1] bg-[#0A1120] px-3 py-2 text-sm text-[#F1F5F9] placeholder:text-[#64748B] focus:border-sky-400 focus:outline-none"
                     />
                   </div>
 
                   <div className="flex flex-wrap items-center gap-6 border-t border-white/[0.07] pt-3.5">
-                    <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-[#E7E5E4]">
+                    <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-[#E2E8F0]">
                       <input
                         type="checkbox"
                         checked={safeFilterEnabled}
@@ -1053,7 +1047,7 @@ export function AdminDashboard(_props: AdminDashboardProps) {
                       />
                       Enforce Educational Safe Filter
                     </label>
-                    <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-[#E7E5E4]">
+                    <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-[#E2E8F0]">
                       <input
                         type="checkbox"
                         checked={maintenanceMode}
@@ -1067,7 +1061,7 @@ export function AdminDashboard(_props: AdminDashboardProps) {
                   <div className="flex items-center justify-end pt-1">
                     <button
                       type="submit"
-                      className="inline-flex items-center gap-2 rounded-lg bg-[#F6F3EE] px-4 py-2 text-xs font-semibold text-[#121110] transition-colors hover:bg-white"
+                      className="inline-flex items-center gap-2 rounded-lg bg-gradient-to-r from-blue-600 to-teal-500 px-4 py-2 text-xs font-semibold text-white shadow-sm shadow-blue-600/20 transition-all hover:from-blue-500 hover:to-teal-400"
                     >
                       <Save className="h-3.5 w-3.5" />
                       <span>Save &amp; Apply Live</span>
@@ -1078,10 +1072,10 @@ export function AdminDashboard(_props: AdminDashboardProps) {
                 {/* Featured Catalog Manager */}
                 <div className={`${PANEL_CARD} space-y-4 p-5 xl:col-span-5`}>
                   <div>
-                    <h2 className="font-display text-[15px] font-bold tracking-tight text-[#F6F3EE]">
+                    <h2 className="font-display text-[15px] font-bold tracking-tight text-[#F1F5F9]">
                       Featured Topics Catalog
                     </h2>
-                    <p className="mt-0.5 text-xs text-[#A8A29E]">
+                    <p className="mt-0.5 text-xs text-[#94A3B8]">
                       Pinned topics appear directly on the student home bar and quick-start list
                     </p>
                   </div>
@@ -1094,7 +1088,7 @@ export function AdminDashboard(_props: AdminDashboardProps) {
                       value={catTitle}
                       onChange={(e) => setCatTitle(e.target.value)}
                       placeholder="Topic title or question..."
-                      className="w-full rounded-lg border border-white/[0.1] bg-[#100F0E] px-3 py-2 text-xs text-[#F6F3EE] placeholder:text-[#78716C] focus:border-rose-400 focus:outline-none"
+                      className="w-full rounded-lg border border-white/[0.1] bg-[#0A1120] px-3 py-2 text-xs text-[#F1F5F9] placeholder:text-[#64748B] focus:border-sky-400 focus:outline-none"
                     />
                     <div className="flex gap-2">
                       <input
@@ -1103,12 +1097,12 @@ export function AdminDashboard(_props: AdminDashboardProps) {
                         value={catSubject}
                         onChange={(e) => setCatSubject(e.target.value)}
                         placeholder="Subject"
-                        className="flex-1 rounded-lg border border-white/[0.1] bg-[#100F0E] px-3 py-2 text-xs text-[#F6F3EE] placeholder:text-[#78716C] focus:border-rose-400 focus:outline-none"
+                        className="flex-1 rounded-lg border border-white/[0.1] bg-[#0A1120] px-3 py-2 text-xs text-[#F1F5F9] placeholder:text-[#64748B] focus:border-sky-400 focus:outline-none"
                       />
                       <select
                         value={catLang}
                         onChange={(e) => setCatLang(e.target.value as 'bn' | 'en')}
-                        className="rounded-lg border border-white/[0.1] bg-[#100F0E] px-2.5 py-2 font-mono text-xs text-[#F6F3EE] focus:border-rose-400 focus:outline-none"
+                        className="rounded-lg border border-white/[0.1] bg-[#0A1120] px-2.5 py-2 font-mono text-xs text-[#F1F5F9] focus:border-sky-400 focus:outline-none"
                         aria-label="Topic language"
                       >
                         <option value="bn">BN</option>
@@ -1116,7 +1110,7 @@ export function AdminDashboard(_props: AdminDashboardProps) {
                       </select>
                       <button
                         type="submit"
-                        className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-rose-500"
+                        className="inline-flex items-center gap-1 rounded-lg bg-gradient-to-r from-blue-600 to-teal-500 px-3 py-2 text-xs font-semibold text-white shadow-xs transition-all hover:from-blue-500 hover:to-teal-400"
                       >
                         <Plus className="h-3.5 w-3.5" />
                         <span>Add</span>
@@ -1128,7 +1122,7 @@ export function AdminDashboard(_props: AdminDashboardProps) {
                       value={catSummary}
                       onChange={(e) => setCatSummary(e.target.value)}
                       placeholder="Short summary (optional)"
-                      className="w-full rounded-lg border border-white/[0.1] bg-[#100F0E] px-3 py-2 text-xs text-[#F6F3EE] placeholder:text-[#78716C] focus:border-rose-400 focus:outline-none"
+                      className="w-full rounded-lg border border-white/[0.1] bg-[#0A1120] px-3 py-2 text-xs text-[#F1F5F9] placeholder:text-[#64748B] focus:border-sky-400 focus:outline-none"
                     />
                   </form>
 
@@ -1136,11 +1130,11 @@ export function AdminDashboard(_props: AdminDashboardProps) {
                     {catalog.map((c) => (
                       <div
                         key={c.id}
-                        className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-[#100F0E] px-3 py-2.5 text-xs"
+                        className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-[#0A1120] px-3 py-2.5 text-xs"
                       >
                         <div className="min-w-0 flex-1">
-                          <p className="truncate font-semibold text-[#F6F3EE]">{c.title}</p>
-                          <p className="mt-0.5 font-mono text-[10.5px] text-[#78716C]">
+                          <p className="truncate font-semibold text-[#F1F5F9]">{c.title}</p>
+                          <p className="mt-0.5 font-mono text-[10.5px] text-[#64748B]">
                             {c.subjectTag} · {c.language.toUpperCase()}
                           </p>
                         </div>
@@ -1150,7 +1144,7 @@ export function AdminDashboard(_props: AdminDashboardProps) {
                           className={`rounded-md px-2 py-1 font-mono text-[10px] font-semibold transition-colors ${
                             c.featured
                               ? 'bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
-                              : 'bg-white/[0.06] text-[#A8A29E] hover:text-[#F6F3EE]'
+                              : 'bg-white/[0.06] text-[#94A3B8] hover:text-[#F1F5F9]'
                           }`}
                         >
                           {c.featured ? 'Featured' : 'Hidden'}
@@ -1158,7 +1152,7 @@ export function AdminDashboard(_props: AdminDashboardProps) {
                         <button
                           type="button"
                           onClick={() => void removeCatalog(c.id)}
-                          className="rounded-md p-1.5 text-[#78716C] transition-colors hover:bg-rose-500/15 hover:text-rose-400"
+                          className="rounded-md p-1.5 text-[#64748B] transition-colors hover:bg-rose-500/15 hover:text-rose-400"
                           aria-label="Remove catalog item"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -1166,7 +1160,7 @@ export function AdminDashboard(_props: AdminDashboardProps) {
                       </div>
                     ))}
                     {catalog.length === 0 && (
-                      <div className="rounded-xl border border-dashed border-white/[0.1] bg-[#100F0E] p-6 text-center text-xs text-[#78716C]">
+                      <div className="rounded-xl border border-dashed border-white/[0.1] bg-[#0A1120] p-6 text-center text-xs text-[#64748B]">
                         No custom catalog topics added yet. Use the form above to pin your first lesson.
                       </div>
                     )}
@@ -1181,10 +1175,10 @@ export function AdminDashboard(_props: AdminDashboardProps) {
                 <section className={`${PANEL_CARD} overflow-hidden`}>
                   <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] px-5 py-4">
                     <div className="flex flex-wrap items-center gap-3">
-                      <h2 className="font-display text-[15px] font-bold tracking-tight text-[#F6F3EE]">
+                      <h2 className="font-display text-[15px] font-bold tracking-tight text-[#F1F5F9]">
                         Student Directory &amp; Quotas
                       </h2>
-                      <div className="flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#100F0E] p-0.5 text-xs">
+                      <div className="flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#0A1120] p-0.5 text-xs">
                         {(
                           [
                             { id: 'all', label: `All (${users.length})` },
@@ -1198,8 +1192,8 @@ export function AdminDashboard(_props: AdminDashboardProps) {
                             onClick={() => setUserStatusFilter(f.id)}
                             className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
                               userStatusFilter === f.id
-                                ? 'bg-white/[0.1] text-[#F6F3EE]'
-                                : 'text-[#A8A29E] hover:text-[#F6F3EE]'
+                                ? 'bg-white/[0.1] text-[#F1F5F9]'
+                                : 'text-[#94A3B8] hover:text-[#F1F5F9]'
                             }`}
                           >
                             {f.label}
@@ -1209,20 +1203,20 @@ export function AdminDashboard(_props: AdminDashboardProps) {
                     </div>
 
                     <div className="relative w-full sm:w-64">
-                      <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#78716C]" />
+                      <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#64748B]" />
                       <input
                         type="text"
                         value={studentQuery}
                         onChange={(e) => setStudentQuery(e.target.value)}
                         placeholder="Search name, email, or UID..."
-                        className="w-full rounded-lg border border-white/[0.1] bg-[#100F0E] py-1.5 pr-3 pl-8 text-xs text-[#F6F3EE] placeholder:text-[#78716C] focus:border-rose-400 focus:outline-none"
+                        className="w-full rounded-lg border border-white/[0.1] bg-[#0A1120] py-1.5 pr-3 pl-8 text-xs text-[#F1F5F9] placeholder:text-[#64748B] focus:border-sky-400 focus:outline-none"
                       />
                     </div>
                   </div>
 
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-xs">
-                      <thead className="border-b border-white/[0.06] bg-[#121110] text-[11.5px] font-medium text-[#A8A29E]">
+                      <thead className="border-b border-white/[0.06] bg-[#0B1322] text-[11.5px] font-medium text-[#94A3B8]">
                         <tr>
                           <th className="px-5 py-3">Student</th>
                           <th className="px-5 py-3">Status</th>
@@ -1240,15 +1234,15 @@ export function AdminDashboard(_props: AdminDashboardProps) {
                           return (
                             <tr key={row.uid} className="transition-colors hover:bg-white/[0.025]">
                               <td className="px-5 py-3.5">
-                                <p className="font-semibold text-[#F6F3EE]">
+                                <p className="font-semibold text-[#F1F5F9]">
                                   {row.displayName}
                                   {row.role === 'admin' && (
-                                    <span className="ml-2 font-mono text-[10px] font-semibold text-rose-400">
+                                    <span className="ml-2 font-mono text-[10px] font-semibold text-sky-400">
                                       ADMIN
                                     </span>
                                   )}
                                 </p>
-                                <p className="mt-0.5 font-mono text-[11px] text-[#78716C]">
+                                <p className="mt-0.5 font-mono text-[11px] text-[#64748B]">
                                   {row.email || `${row.uid.slice(0, 14)}…`} · {row.uid.slice(0, 8)}
                                 </p>
                               </td>
@@ -1267,11 +1261,11 @@ export function AdminDashboard(_props: AdminDashboardProps) {
                                 </span>
                               </td>
                               <td className="px-5 py-3.5 font-mono tabular-nums">
-                                <div className="flex items-center gap-2 text-[#F6F3EE]">
+                                <div className="flex items-center gap-2 text-[#F1F5F9]">
                                   <span>
                                     {row.dailyUsed} / {row.dailyLimit === 0 ? '∞' : row.dailyLimit}
                                   </span>
-                                  <span className="text-[11px] text-[#78716C]">
+                                  <span className="text-[11px] text-[#64748B]">
                                     ({row.totalLessons} total)
                                   </span>
                                 </div>
@@ -1296,12 +1290,12 @@ export function AdminDashboard(_props: AdminDashboardProps) {
                                     onChange={(e) =>
                                       setLimitEdits((p) => ({ ...p, [row.uid]: e.target.value }))
                                     }
-                                    className="w-20 rounded-lg border border-white/[0.1] bg-[#100F0E] px-2.5 py-1 font-mono text-xs text-[#F6F3EE] tabular-nums focus:border-rose-400 focus:outline-none"
+                                    className="w-20 rounded-lg border border-white/[0.1] bg-[#0A1120] px-2.5 py-1 font-mono text-xs text-[#F1F5F9] tabular-nums focus:border-sky-400 focus:outline-none"
                                   />
                                   <button
                                     type="button"
                                     onClick={() => void updateStudentLimit(row)}
-                                    className="rounded-lg bg-[#F6F3EE] px-2.5 py-1 text-[11px] font-semibold text-[#121110] transition-colors hover:bg-white"
+                                    className="rounded-lg bg-gradient-to-r from-blue-600 to-teal-500 px-2.5 py-1 text-[11px] font-semibold text-white transition-all hover:from-blue-500 hover:to-teal-400"
                                   >
                                     Save
                                   </button>
@@ -1313,7 +1307,7 @@ export function AdminDashboard(_props: AdminDashboardProps) {
                                     type="button"
                                     onClick={() => void resetStudentUsage(row)}
                                     title="Reset today's usage counter"
-                                    className="inline-flex items-center gap-1 rounded-lg border border-white/[0.1] bg-white/[0.03] px-2.5 py-1 text-[11px] font-medium text-[#D6D3D1] transition-colors hover:border-white/[0.2] hover:text-white"
+                                    className="inline-flex items-center gap-1 rounded-lg border border-white/[0.1] bg-white/[0.03] px-2.5 py-1 text-[11px] font-medium text-[#CBD5E1] transition-colors hover:border-white/[0.2] hover:text-white"
                                   >
                                     <RotateCcw className="h-3 w-3" />
                                     <span>Reset</span>
@@ -1338,7 +1332,7 @@ export function AdminDashboard(_props: AdminDashboardProps) {
                         })}
                         {filteredUsers.length === 0 && (
                           <tr>
-                            <td colSpan={5} className="px-5 py-10 text-center text-xs text-[#78716C]">
+                            <td colSpan={5} className="px-5 py-10 text-center text-xs text-[#64748B]">
                               No student accounts match the current filter.
                             </td>
                           </tr>
@@ -1352,15 +1346,15 @@ export function AdminDashboard(_props: AdminDashboardProps) {
                 <section className={`${PANEL_CARD} space-y-4 p-5`}>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <h2 className="flex items-center gap-2 font-display text-[15px] font-bold tracking-tight text-[#F6F3EE]">
+                      <h2 className="flex items-center gap-2 font-display text-[15px] font-bold tracking-tight text-[#F1F5F9]">
                         <UserPlus className="h-4 w-4 text-emerald-400" />
                         Administrator Access Control
                       </h2>
-                      <p className="mt-0.5 text-xs text-[#A8A29E]">
-                        Primary Owner: <span className="font-mono text-[#E7E5E4]">{INITIAL_ADMIN_EMAIL}</span>. Grant console access to trusted co-admins by Firebase UID.
+                      <p className="mt-0.5 text-xs text-[#94A3B8]">
+                        Primary Owner: <span className="font-mono text-[#E2E8F0]">{INITIAL_ADMIN_EMAIL}</span>. Grant console access to trusted co-admins by Firebase UID.
                       </p>
                     </div>
-                    <span className="font-mono text-xs text-[#78716C] tabular-nums">
+                    <span className="font-mono text-xs text-[#64748B] tabular-nums">
                       {adminRows.length} admins
                     </span>
                   </div>
@@ -1371,18 +1365,18 @@ export function AdminDashboard(_props: AdminDashboardProps) {
                       value={newAdminUid}
                       onChange={(e) => setNewAdminUid(e.target.value)}
                       placeholder="Firebase UID"
-                      className="min-w-[200px] flex-1 rounded-lg border border-white/[0.1] bg-[#100F0E] px-3 py-2 font-mono text-xs text-[#F6F3EE] placeholder:text-[#78716C] focus:border-rose-400 focus:outline-none"
+                      className="min-w-[200px] flex-1 rounded-lg border border-white/[0.1] bg-[#0A1120] px-3 py-2 font-mono text-xs text-[#F1F5F9] placeholder:text-[#64748B] focus:border-sky-400 focus:outline-none"
                     />
                     <input
                       type="text"
                       value={newAdminLabel}
                       onChange={(e) => setNewAdminLabel(e.target.value)}
                       placeholder="Role / Name label"
-                      className="w-44 rounded-lg border border-white/[0.1] bg-[#100F0E] px-3 py-2 text-xs text-[#F6F3EE] placeholder:text-[#78716C] focus:border-rose-400 focus:outline-none"
+                      className="w-44 rounded-lg border border-white/[0.1] bg-[#0A1120] px-3 py-2 text-xs text-[#F1F5F9] placeholder:text-[#64748B] focus:border-sky-400 focus:outline-none"
                     />
                     <button
                       type="submit"
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-[#0E0D0C] transition-colors hover:bg-emerald-400"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-[#070D19] transition-colors hover:bg-emerald-400"
                     >
                       <KeyRound className="h-3.5 w-3.5" />
                       <span>Grant Access</span>
@@ -1393,11 +1387,11 @@ export function AdminDashboard(_props: AdminDashboardProps) {
                     {adminRows.map((a) => (
                       <div
                         key={a.uid}
-                        className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-[#100F0E] px-3 py-2.5 text-xs"
+                        className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-[#0A1120] px-3 py-2.5 text-xs"
                       >
                         <div className="min-w-0">
-                          <p className="truncate font-semibold text-[#F6F3EE]">{a.label}</p>
-                          <p className="truncate font-mono text-[10.5px] text-[#78716C]">{a.uid}</p>
+                          <p className="truncate font-semibold text-[#F1F5F9]">{a.label}</p>
+                          <p className="truncate font-mono text-[10.5px] text-[#64748B]">{a.uid}</p>
                         </div>
                         {a.uid === user.uid ? (
                           <span className="font-mono text-[10px] font-semibold text-emerald-400">
@@ -1407,7 +1401,7 @@ export function AdminDashboard(_props: AdminDashboardProps) {
                           <button
                             type="button"
                             onClick={() => void removeCoAdmin(a.uid)}
-                            className="rounded-md p-1.5 text-[#78716C] transition-colors hover:bg-rose-500/15 hover:text-rose-400"
+                            className="rounded-md p-1.5 text-[#64748B] transition-colors hover:bg-rose-500/15 hover:text-rose-400"
                             aria-label="Revoke admin access"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
@@ -1425,23 +1419,23 @@ export function AdminDashboard(_props: AdminDashboardProps) {
               <section className={`${PANEL_CARD} p-5`}>
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] pb-4">
                   <div>
-                    <h2 className="flex items-center gap-2 font-display text-[15px] font-bold tracking-tight text-[#F6F3EE]">
+                    <h2 className="flex items-center gap-2 font-display text-[15px] font-bold tracking-tight text-[#F1F5F9]">
                       <Database className="h-4 w-4 text-emerald-400" />
                       Shared Curriculum Cache Library
                     </h2>
-                    <p className="mt-0.5 text-xs text-[#A8A29E]">
+                    <p className="mt-0.5 text-xs text-[#94A3B8]">
                       Each lesson generated once is indexed here and served to future students at zero API cost
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-3">
                     <div className="relative w-60">
-                      <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#78716C]" />
+                      <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#64748B]" />
                       <input
                         type="text"
                         value={cacheQuery}
                         onChange={(e) => setCacheQuery(e.target.value)}
                         placeholder="Search cached lessons..."
-                        className="w-full rounded-lg border border-white/[0.1] bg-[#100F0E] py-1.5 pr-3 pl-8 text-xs text-[#F6F3EE] placeholder:text-[#78716C] focus:border-rose-400 focus:outline-none"
+                        className="w-full rounded-lg border border-white/[0.1] bg-[#0A1120] py-1.5 pr-3 pl-8 text-xs text-[#F1F5F9] placeholder:text-[#64748B] focus:border-sky-400 focus:outline-none"
                       />
                     </div>
                     <span className="font-mono text-xs font-semibold text-emerald-400 tabular-nums">
@@ -1454,13 +1448,13 @@ export function AdminDashboard(_props: AdminDashboardProps) {
                   {filteredCacheRows.map((item) => (
                     <div
                       key={item.id}
-                      className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-[#100F0E] px-4 py-3 text-xs transition-colors hover:border-white/[0.14]"
+                      className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-[#0A1120] px-4 py-3 text-xs transition-colors hover:border-white/[0.14]"
                     >
                       <div className="min-w-0 flex-1">
-                        <p className="truncate font-semibold text-[#F6F3EE]">
+                        <p className="truncate font-semibold text-[#F1F5F9]">
                           {item.title || item.question}
                         </p>
-                        <p className="mt-0.5 truncate font-mono text-[10.5px] text-[#78716C]">
+                        <p className="mt-0.5 truncate font-mono text-[10.5px] text-[#64748B]">
                           {item.subjectTag} · {item.language.toUpperCase()} · {item.question}
                         </p>
                       </div>
@@ -1475,7 +1469,7 @@ export function AdminDashboard(_props: AdminDashboardProps) {
                     </div>
                   ))}
                   {filteredCacheRows.length === 0 && (
-                    <div className="col-span-full rounded-xl border border-dashed border-white/[0.1] bg-[#100F0E] py-12 text-center text-xs text-[#78716C]">
+                    <div className="col-span-full rounded-xl border border-dashed border-white/[0.1] bg-[#0A1120] py-12 text-center text-xs text-[#64748B]">
                       No cached lessons match your query yet.
                     </div>
                   )}
@@ -1488,11 +1482,11 @@ export function AdminDashboard(_props: AdminDashboardProps) {
               <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
                 <section className={`${PANEL_CARD} overflow-hidden xl:col-span-7`}>
                   <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-white/[0.07] px-5 py-4">
-                    <h2 className="font-display text-[15px] font-bold tracking-tight text-[#F6F3EE]">
+                    <h2 className="font-display text-[15px] font-bold tracking-tight text-[#F1F5F9]">
                       Usage Audit Logs
                     </h2>
                     <div className="flex flex-wrap items-center gap-2">
-                      <div className="flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#100F0E] p-0.5 text-xs">
+                      <div className="flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#0A1120] p-0.5 text-xs">
                         {(
                           [
                             { id: 'all', label: 'All' },
@@ -1506,8 +1500,8 @@ export function AdminDashboard(_props: AdminDashboardProps) {
                             onClick={() => setLogCacheFilter(f.id)}
                             className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
                               logCacheFilter === f.id
-                                ? 'bg-white/[0.1] text-[#F6F3EE]'
-                                : 'text-[#A8A29E] hover:text-[#F6F3EE]'
+                                ? 'bg-white/[0.1] text-[#F1F5F9]'
+                                : 'text-[#94A3B8] hover:text-[#F1F5F9]'
                             }`}
                           >
                             {f.label}
@@ -1515,20 +1509,20 @@ export function AdminDashboard(_props: AdminDashboardProps) {
                         ))}
                       </div>
                       <div className="relative w-44">
-                        <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-[#78716C]" />
+                        <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-[#64748B]" />
                         <input
                           type="text"
                           value={logQuery}
                           onChange={(e) => setLogQuery(e.target.value)}
                           placeholder="Search logs..."
-                          className="w-full rounded-lg border border-white/[0.1] bg-[#100F0E] py-1 pr-2.5 pl-7 text-xs text-[#F6F3EE] placeholder:text-[#78716C] focus:border-rose-400 focus:outline-none"
+                          className="w-full rounded-lg border border-white/[0.1] bg-[#0A1120] py-1 pr-2.5 pl-7 text-xs text-[#F1F5F9] placeholder:text-[#64748B] focus:border-sky-400 focus:outline-none"
                         />
                       </div>
                     </div>
                   </div>
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-xs">
-                      <thead className="border-b border-white/[0.06] bg-[#121110] text-[11.5px] font-medium text-[#A8A29E]">
+                      <thead className="border-b border-white/[0.06] bg-[#0B1322] text-[11.5px] font-medium text-[#94A3B8]">
                         <tr>
                           <th className="px-4 py-3">Topic</th>
                           <th className="px-4 py-3">Action</th>
@@ -1540,23 +1534,23 @@ export function AdminDashboard(_props: AdminDashboardProps) {
                       <tbody className="divide-y divide-white/[0.06]">
                         {filteredLogs.slice(0, 40).map((l) => (
                           <tr key={l.id} className="transition-colors hover:bg-white/[0.025]">
-                            <td className="max-w-[240px] truncate px-4 py-3 font-medium text-[#F6F3EE]">
+                            <td className="max-w-[240px] truncate px-4 py-3 font-medium text-[#F1F5F9]">
                               {l.topic}
                             </td>
-                            <td className="px-4 py-3 font-mono text-[#A8A29E]">{l.action}</td>
+                            <td className="px-4 py-3 font-mono text-[#94A3B8]">{l.action}</td>
                             <td className="px-4 py-3 font-mono text-[11px] font-semibold">
-                              <span className={l.cacheHit ? 'text-emerald-400' : 'text-rose-400'}>
+                              <span className={l.cacheHit ? 'text-emerald-400' : 'text-sky-400'}>
                                 {l.cacheHit ? 'Cache' : 'Live AI'}
                               </span>
                             </td>
-                            <td className="px-4 py-3 font-mono text-[#A8A29E] tabular-nums">
+                            <td className="px-4 py-3 font-mono text-[#94A3B8] tabular-nums">
                               {l.dayKey}
                             </td>
                             <td className="px-4 py-3 text-right">
                               <button
                                 type="button"
                                 onClick={() => void removeUsageLog(l.id)}
-                                className="rounded-md p-1.5 text-[#78716C] transition-colors hover:bg-rose-500/15 hover:text-rose-400"
+                                className="rounded-md p-1.5 text-[#64748B] transition-colors hover:bg-rose-500/15 hover:text-rose-400"
                                 aria-label="Delete log"
                               >
                                 <Trash2 className="h-3.5 w-3.5" />
@@ -1566,7 +1560,7 @@ export function AdminDashboard(_props: AdminDashboardProps) {
                         ))}
                         {filteredLogs.length === 0 && (
                           <tr>
-                            <td colSpan={5} className="px-4 py-10 text-center text-xs text-[#78716C]">
+                            <td colSpan={5} className="px-4 py-10 text-center text-xs text-[#64748B]">
                               No usage logs match the selected filter.
                             </td>
                           </tr>
@@ -1578,11 +1572,11 @@ export function AdminDashboard(_props: AdminDashboardProps) {
 
                 <section className={`${PANEL_CARD} p-5 xl:col-span-5`}>
                   <div className="flex items-center justify-between gap-2 border-b border-white/[0.07] pb-3.5">
-                    <h2 className="flex items-center gap-2 font-display text-[15px] font-bold tracking-tight text-[#F6F3EE]">
-                      <FileText className="h-4 w-4 text-rose-400" />
+                    <h2 className="flex items-center gap-2 font-display text-[15px] font-bold tracking-tight text-[#F1F5F9]">
+                      <FileText className="h-4 w-4 text-sky-400" />
                       Saved Lessons Moderation
                     </h2>
-                    <span className="font-mono text-xs text-[#78716C] tabular-nums">
+                    <span className="font-mono text-xs text-[#64748B] tabular-nums">
                       {allSavedLessons.length}
                     </span>
                   </div>
@@ -1590,11 +1584,11 @@ export function AdminDashboard(_props: AdminDashboardProps) {
                     {allSavedLessons.map((item) => (
                       <div
                         key={item.id}
-                        className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-[#100F0E] px-3.5 py-2.5 text-xs"
+                        className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-[#0A1120] px-3.5 py-2.5 text-xs"
                       >
                         <div className="min-w-0 flex-1">
-                          <p className="truncate font-semibold text-[#F6F3EE]">{item.title}</p>
-                          <p className="mt-0.5 truncate font-mono text-[10.5px] text-[#78716C]">
+                          <p className="truncate font-semibold text-[#F1F5F9]">{item.title}</p>
+                          <p className="mt-0.5 truncate font-mono text-[10.5px] text-[#64748B]">
                             {item.subjectTag} · {item.stepCount} steps · uid:{item.ownerId.slice(0, 8)}
                           </p>
                         </div>
@@ -1609,7 +1603,7 @@ export function AdminDashboard(_props: AdminDashboardProps) {
                       </div>
                     ))}
                     {allSavedLessons.length === 0 && (
-                      <div className="rounded-xl border border-dashed border-white/[0.1] bg-[#100F0E] py-10 text-center text-xs text-[#78716C]">
+                      <div className="rounded-xl border border-dashed border-white/[0.1] bg-[#0A1120] py-10 text-center text-xs text-[#64748B]">
                         No cloud-saved lessons available for moderation.
                       </div>
                     )}

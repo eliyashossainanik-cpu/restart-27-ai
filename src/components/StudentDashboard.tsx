@@ -338,7 +338,7 @@ export function StudentDashboard({
               <button
                 type="button"
                 onClick={onOpenAdmin}
-                className="inline-flex items-center gap-2 rounded-lg border border-[var(--crimson-border)] bg-[var(--crimson)] px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--crimson-hover)] transition-colors"
+                className="inline-flex items-center gap-2 rounded-lg border border-blue-500/40 bg-gradient-to-r from-blue-600 to-teal-500 px-4 py-2 text-sm font-semibold text-white shadow-sm shadow-blue-600/20 hover:from-blue-500 hover:to-teal-400 transition-all"
               >
                 <Shield className="h-4 w-4" />
                 {language === 'bn' ? 'অ্যাডমিন প্যানেল খুলুন' : 'Open Admin Panel'}

@@ -275,7 +275,7 @@ export function NotesQuizPanel({
             </div>
             <button
               type="submit"
-              className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-[var(--crimson)] px-4 py-2 text-xs font-semibold text-white hover:bg-[var(--crimson-hover)] transition-colors"
+              className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-gradient-to-r from-blue-600 to-teal-500 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:from-blue-500 hover:to-teal-400 transition-all"
             >
               <Plus className="h-3.5 w-3.5" />
               <span>{language === 'bn' ? 'নোট সংরক্ষণ করুন' : 'Save Note'}</span>

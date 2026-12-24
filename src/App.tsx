@@ -48,9 +48,10 @@ import {
 } from './utils/lessonCacheKey';
 import { getSharedAudioElement, sanitizeSpeechText, unlockAudioPlayback } from './utils/audioPlayer';
 
+import { BrandLogo } from './components/BrandLogo';
+
 const NOTES_STORAGE_KEY = 'restart_ai_saved_notes_v1';
 const LESSON_HISTORY_KEY = 'restart_ai_lesson_cache_v2';
-const LOGO_PATH = '/assets/aistudio/photo_2026-07-19_01-35-00_8d4fdb9b.jpg';
 
 interface SpeechRecognitionAlternativeLike {
   transcript: string;
@@ -866,7 +867,7 @@ function RestartAppShell() {
     <div className="flex min-h-screen flex-col overflow-x-hidden bg-[var(--paper-bg)] text-[var(--ink)]">
       {/* Optional Admin Announcement Bar */}
       {announcement && (
-        <div className="border-b border-[var(--crimson-border)] bg-[var(--crimson)] px-4 py-1.5 text-center text-xs font-medium text-white">
+        <div className="bg-gradient-to-r from-[#0F4C81] via-[#1D4ED8] to-[#0D9488] px-4 py-1.5 text-center text-xs font-medium text-white">
           <span className="inline-flex items-center gap-1.5">
             <Megaphone className="h-3.5 w-3.5" />
             {announcement}
@@ -874,32 +875,29 @@ function RestartAppShell() {
         </div>
       )}
 
-      {/* Clean Top Horizontal Header — Matching https://r27ai.pages.dev/ */}
-      <header className="sticky top-0 z-40 border-b border-[var(--border-hairline)] bg-[var(--paper-bg)]/95 backdrop-blur-md">
-        <div className="mx-auto flex h-[64px] max-w-[1400px] items-center justify-between gap-4 px-4 sm:px-6">
-          {/* Left: Brand Lockup */}
+      {/* Flagship Frosted Glass Navigation Header */}
+      <header className="sticky top-0 z-40 border-b border-[var(--border-hairline)] bg-[var(--paper-bg)]/80 backdrop-blur-xl supports-[backdrop-filter]:bg-[var(--paper-bg)]/72">
+        <div
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-[1px] bg-gradient-to-r from-transparent via-sky-500/35 to-transparent"
+          aria-hidden="true"
+        />
+        <div className="mx-auto flex h-[68px] max-w-[1400px] items-center justify-between gap-4 px-4 sm:px-6">
+          {/* Left: Bespoke Vector Brand Lockup */}
           <button
             type="button"
             onClick={() => {
               setActiveTab('video');
               setHasStartedClassroom(false);
             }}
-            className="flex shrink-0 items-center gap-2 whitespace-nowrap"
+            className="flex shrink-0 items-center whitespace-nowrap rounded-xl py-1 pr-2 transition-transform hover:scale-[1.015] active:scale-[0.99]"
             aria-label="RESTART AI"
           >
-            <span className="flex h-8 w-[104px] items-center justify-center overflow-hidden rounded-lg bg-[#1C1917] px-1.5 transition-colors dark:bg-[#F5F2EB]">
-              <img
-                src={LOGO_PATH}
-                alt="RESTART AI"
-                className="h-[92px] w-[92px] max-w-none scale-[1.2] object-contain mix-blend-screen dark:mix-blend-multiply dark:invert"
-              />
-            </span>
-            <span className="text-sm font-extrabold tracking-tight text-[var(--crimson)]">AI</span>
+            <BrandLogo size="md" showSubtitle />
           </button>
 
-          {/* Center: Clean Horizontal Navigation Links with Crimson Active Underline */}
+          {/* Center: Refined Glass Pill Navigation Track */}
           <nav
-            className="hidden md:flex items-center gap-6 text-sm font-semibold"
+            className="hidden md:flex items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--surface)]/75 p-1 text-[13px] font-semibold shadow-[0_6px_20px_-14px_rgba(15,23,42,0.35)] backdrop-blur-md"
             aria-label="Primary navigation"
           >
             {navItems.map((item) => {
@@ -909,16 +907,13 @@ function RestartAppShell() {
                   key={item.id}
                   type="button"
                   onClick={() => setActiveTab(item.id)}
-                  className={`relative py-2 transition-colors whitespace-nowrap shrink-0 ${
+                  className={`relative rounded-full px-4 py-1.5 transition-all whitespace-nowrap shrink-0 ${
                     active
-                      ? 'text-[var(--crimson)]'
-                      : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
+                      ? 'bg-gradient-to-r from-blue-600/15 to-emerald-500/15 text-[var(--crimson)] shadow-[inset_0_0_0_1px_rgba(56,189,248,0.28)] dark:from-sky-500/20 dark:to-emerald-500/15 dark:text-sky-300'
+                      : 'text-[var(--ink-muted)] hover:bg-[var(--surface-muted)]/75 hover:text-[var(--ink)]'
                   }`}
                 >
                   {language === 'bn' ? item.bn : item.en}
-                  {active && (
-                    <span className="absolute inset-x-0 -bottom-[1px] h-[2px] rounded-full bg-[var(--crimson)]" />
-                  )}
                 </button>
               );
             })}
@@ -931,18 +926,18 @@ function RestartAppShell() {
               onClick={() => setTutorOpen(true)}
               aria-label={language === 'bn' ? 'এআই টিউটর' : 'AI Tutor'}
               title={language === 'bn' ? 'এআই টিউটর চ্যাট' : 'AI Tutor Chat'}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] text-[var(--ink-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--ink)] transition-colors"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--surface)]/90 text-[var(--ink-muted)] shadow-xs hover:border-[var(--crimson-border)] hover:bg-[var(--surface-muted)] hover:text-[var(--crimson)] transition-all"
             >
               <MessageSquare className="h-4 w-4" />
             </button>
 
-            <div className="flex items-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] p-0.5 text-xs font-bold">
+            <div className="flex items-center rounded-xl border border-[var(--border-hairline)] bg-[var(--surface)]/90 p-0.5 text-xs font-bold shadow-xs">
               <button
                 type="button"
                 onClick={() => setLanguage('bn')}
-                className={`rounded-md px-2.5 py-1 transition-colors ${
+                className={`rounded-[9px] px-2.5 py-1 transition-all ${
                   language === 'bn'
-                    ? 'bg-[var(--ink)] text-[var(--paper-bg)]'
+                    ? 'bg-gradient-to-r from-blue-600 to-teal-500 text-white shadow-xs'
                     : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
                 }`}
               >
@@ -951,9 +946,9 @@ function RestartAppShell() {
               <button
                 type="button"
                 onClick={() => setLanguage('en')}
-                className={`rounded-md px-2.5 py-1 transition-colors ${
+                className={`rounded-[9px] px-2.5 py-1 transition-all ${
                   language === 'en'
-                    ? 'bg-[var(--ink)] text-[var(--paper-bg)]'
+                    ? 'bg-gradient-to-r from-blue-600 to-teal-500 text-white shadow-xs'
                     : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
                 }`}
               >
@@ -966,7 +961,7 @@ function RestartAppShell() {
               onClick={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
               aria-label="Toggle color theme"
               title={theme === 'light' ? 'Dark Mode' : 'Light Mode'}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] text-[var(--ink-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--ink)] transition-colors"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--surface)]/90 text-[var(--ink-muted)] shadow-xs hover:border-[var(--crimson-border)] hover:bg-[var(--surface-muted)] hover:text-[var(--crimson)] transition-all"
             >
               {theme === 'light' ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
             </button>
@@ -977,10 +972,10 @@ function RestartAppShell() {
                   <button
                     type="button"
                     onClick={() => setActiveTab('admin')}
-                    className={`hidden sm:inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-bold transition-colors whitespace-nowrap ${
+                    className={`hidden sm:inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-bold shadow-xs transition-all whitespace-nowrap ${
                       activeTab === 'admin'
-                        ? 'border-[var(--crimson)] bg-[var(--crimson)] text-white'
-                        : 'border-[var(--crimson-border)] bg-[var(--crimson-soft)] text-[var(--crimson)] hover:bg-[var(--crimson)] hover:text-white'
+                        ? 'border-blue-500/40 bg-gradient-to-r from-blue-600 to-teal-500 text-white shadow-blue-600/25'
+                        : 'border-[var(--crimson-border)] bg-[var(--crimson-soft)] text-[var(--crimson)] hover:bg-gradient-to-r hover:from-blue-600 hover:to-teal-500 hover:border-transparent hover:text-white'
                     }`}
                   >
                     <Shield className="h-3.5 w-3.5" />
@@ -1124,9 +1119,11 @@ function RestartAppShell() {
             <section className="space-y-2.5">
               <form
                 onSubmit={handleQuickSubmit}
-                className="flex flex-wrap sm:flex-nowrap items-center gap-2 rounded-2xl sm:rounded-full border border-[var(--border-hairline)] bg-[var(--surface)] px-4 py-2 shadow-sm focus-within:border-[var(--crimson-border)] focus-within:ring-2 focus-within:ring-[var(--crimson)]/10 transition-all"
+                className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 rounded-2xl sm:rounded-full border border-[var(--border-strong)]/80 bg-[var(--surface)]/95 px-3 py-2 shadow-[0_18px_44px_-22px_rgba(29,78,216,0.28)] dark:shadow-[0_22px_54px_-24px_rgba(2,6,23,0.92),inset_0_1px_0_rgba(255,255,255,0.06)] backdrop-blur-md hover:border-[var(--crimson-border)] focus-within:border-sky-400/70 focus-within:ring-4 focus-within:ring-blue-500/12 transition-all"
               >
-                <Sparkles className="h-4 w-4 shrink-0 text-[var(--crimson)]" />
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-blue-600/15 to-emerald-500/15 text-[var(--crimson)] ring-1 ring-blue-500/20">
+                  <Sparkles className="h-4 w-4" />
+                </span>
                 <input
                   type="text"
                   value={isListening ? voiceDraft : quickInput}
@@ -1158,7 +1155,7 @@ function RestartAppShell() {
                       <button
                         type="button"
                         onClick={finishListeningAndSubmit}
-                        className="mic-pulse inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--crimson)] px-4 text-xs font-semibold text-white whitespace-nowrap"
+                        className="mic-pulse inline-flex h-9 items-center gap-1.5 rounded-full bg-gradient-to-r from-rose-600 to-red-500 px-4 text-xs font-semibold text-white shadow-sm whitespace-nowrap"
                       >
                         <Check className="h-4 w-4" />
                         <span>{language === 'bn' ? 'সম্পন্ন' : 'Done'}</span>
@@ -1178,7 +1175,7 @@ function RestartAppShell() {
                       <button
                         type="submit"
                         disabled={!quickInput.trim() || isGeneratingSketch}
-                        className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--crimson)] px-4 text-xs font-semibold text-white hover:bg-[var(--crimson-hover)] disabled:opacity-45 whitespace-nowrap transition-colors"
+                        className="inline-flex h-9 items-center gap-1.5 rounded-full bg-gradient-to-r from-blue-600 to-teal-500 px-4 text-xs font-semibold text-white shadow-sm shadow-blue-600/25 hover:from-blue-500 hover:to-teal-400 disabled:opacity-45 whitespace-nowrap transition-all"
                       >
                         <Play className="h-3 w-3 fill-current" />
                         <span>{language === 'bn' ? 'এঁকে বোঝাও' : 'Draw & Explain'}</span>
@@ -1285,89 +1282,179 @@ function RestartAppShell() {
                   }}
                 />
               ) : (
-                <section className="overflow-hidden rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface)] shadow-sm">
+                <section className="overflow-hidden rounded-[22px] border border-[var(--border-hairline)] bg-[var(--surface)] shadow-[0_28px_72px_-32px_rgba(15,23,42,0.24)] dark:shadow-[0_32px_86px_-30px_rgba(2,6,23,0.95),inset_0_1px_0_rgba(255,255,255,0.05)]">
                   <div className="grid grid-cols-1 lg:grid-cols-2">
-                    {/* Left: Warm Drafting Graph-Paper Ready Pane */}
-                    <div className="academic-grid flex min-h-[380px] sm:min-h-[440px] lg:min-h-[480px] flex-col items-center justify-center border-b border-[var(--border-hairline)] px-6 py-10 text-center lg:border-r lg:border-b-0">
-                      <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--surface)] text-[var(--crimson)] shadow-xs">
-                        <PenTool className="h-5 w-5" />
-                      </div>
-                      <h1 className="mt-4 font-display text-2xl font-bold tracking-tight text-[var(--ink)] sm:text-[26px]">
-                        {language === 'bn' ? 'যেকোনো প্রশ্ন লিখুন বা বলুন' : 'Type or speak any question'}
-                      </h1>
-                      <p className="mt-2 max-w-md text-sm leading-relaxed text-[var(--ink-muted)]">
-                        {language === 'bn'
-                          ? 'আগে থেকে কোনো উত্তর লোড থাকবে না—উপরের বক্সে আপনার প্রশ্ন দিলেই AI সাথে সাথে বড় ২ডি বোর্ডে এঁকে ও ভয়েসসহ বোঝাবে।'
-                          : 'No lesson runs until you ask—enter any question above and RESTART AI will sketch and explain it step by step on the 2D board.'}
-                      </p>
-                      <div className="mt-5 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs font-medium text-[var(--ink-muted)]">
-                        <span className="inline-flex items-center gap-1.5">
-                          <PenTool className="h-3.5 w-3.5 text-[var(--crimson)]" />
-                          {language === 'bn' ? 'লাইভ ২ডি বোর্ড' : 'Live 2D Board'}
-                        </span>
-                        <span className="inline-flex items-center gap-1.5">
-                          <Sparkles className="h-3.5 w-3.5 text-[var(--crimson)]" />
-                          {language === 'bn' ? 'ধাপে ধাপে চিত্র' : 'Step Diagrams'}
-                        </span>
-                        <span className="inline-flex items-center gap-1.5">
-                          <Volume2 className="h-3.5 w-3.5 text-[var(--crimson)]" />
-                          {language === 'bn' ? 'বাংলা ভয়েস' : 'Clear Voice'}
-                        </span>
+                    {/* Left: Luminous Academic Drafting Grid Pane */}
+                    <div className="academic-grid relative flex min-h-[380px] sm:min-h-[450px] lg:min-h-[500px] flex-col items-center justify-center border-b border-[var(--border-hairline)] px-6 py-12 text-center lg:border-r lg:border-b-0">
+                      <div
+                        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(56,189,248,0.12),transparent_62%)]"
+                        aria-hidden="true"
+                      />
+                      <div className="relative z-10 flex flex-col items-center">
+                        <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-blue-500/25 bg-gradient-to-br from-blue-600/18 via-sky-500/12 to-emerald-500/18 text-blue-600 dark:text-sky-300 shadow-[0_12px_28px_-12px_rgba(29,78,216,0.45),inset_0_1px_0_rgba(255,255,255,0.3)]">
+                          <PenTool className="h-7 w-7" />
+                        </div>
+                        <h1 className="mt-6 font-display text-[28px] font-extrabold tracking-[-0.03em] text-[var(--ink)] sm:text-[34px] leading-[1.16]">
+                          {language === 'bn' ? 'যেকোনো প্রশ্ন লিখুন বা বলুন' : 'Type or speak any question'}
+                        </h1>
+                        <p className="mt-3 max-w-md text-[14.5px] leading-relaxed text-[var(--ink-muted)]">
+                          {language === 'bn'
+                            ? 'আগে থেকে কোনো উত্তর লোড থাকবে না—উপরের বক্সে আপনার প্রশ্ন দিলেই AI সাথে সাথে বড় ২ডি বোর্ডে এঁকে ও ভয়েসসহ বোঝাবে।'
+                            : 'No lesson runs until you ask—enter any question above and RESTART AI will sketch and explain it step by step on the 2D board.'}
+                        </p>
+                        <div className="mt-7 grid w-full max-w-md grid-cols-3 gap-2.5 text-center">
+                          <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface)]/80 px-2.5 py-3 shadow-xs backdrop-blur-xs">
+                            <PenTool className="mx-auto h-4 w-4 text-blue-600 dark:text-sky-400" />
+                            <p className="mt-1.5 text-[11.5px] font-bold text-[var(--ink)]">
+                              {language === 'bn' ? 'লাইভ ২ডি বোর্ড' : 'Live 2D Board'}
+                            </p>
+                          </div>
+                          <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface)]/80 px-2.5 py-3 shadow-xs backdrop-blur-xs">
+                            <Sparkles className="mx-auto h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                            <p className="mt-1.5 text-[11.5px] font-bold text-[var(--ink)]">
+                              {language === 'bn' ? 'ধাপে ধাপে চিত্র' : 'Step Diagrams'}
+                            </p>
+                          </div>
+                          <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface)]/80 px-2.5 py-3 shadow-xs backdrop-blur-xs">
+                            <Volume2 className="mx-auto h-4 w-4 text-teal-600 dark:text-teal-400" />
+                            <p className="mt-1.5 text-[11.5px] font-bold text-[var(--ink)]">
+                              {language === 'bn' ? 'বাংলা ভয়েস' : 'Clear Voice'}
+                            </p>
+                          </div>
+                        </div>
                       </div>
                     </div>
 
-                    {/* Right: Contrast Ready Studio Pane */}
-                    <div className="flex min-h-[340px] sm:min-h-[420px] lg:min-h-[480px] flex-col items-center justify-center bg-[#0F1523] px-6 py-10 text-center text-[#F5F2EB]">
-                      <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-amber-300">
-                        <Sparkles className="h-5 w-5" />
-                      </div>
-                      <h2 className="mt-4 text-base font-bold text-white">
-                        {language === 'bn' ? '২ডি স্টুডিও প্রস্তুত' : '2D Studio Ready'}
-                      </h2>
-                      <p className="mt-1.5 max-w-xs text-xs leading-relaxed text-slate-300">
-                        {language === 'bn'
-                          ? 'প্রশ্ন করার পর এখানেই বড় ২ডি বোর্ড ও ধাপে ধাপে ব্যাখ্যা চালু হবে—চাইলে নিচের তৈরি লেসনও খুলতে পারেন।'
-                          : 'Your full 2D classroom board opens right after you ask—or launch a ready-made lesson below.'}
-                      </p>
+                    {/* Right: Deep Navy-Indigo to Teal Studio Launchpad with Vector Sketch Preview */}
+                    <div className="relative overflow-hidden flex min-h-[340px] sm:min-h-[450px] lg:min-h-[500px] flex-col items-center justify-center bg-gradient-to-br from-[#081226] via-[#0E1E3C] to-[#08242C] px-6 py-12 text-center text-[#F1F5F9]">
+                      <div
+                        className="pointer-events-none absolute -top-20 -right-20 h-72 w-72 rounded-full bg-sky-500/22 blur-3xl"
+                        aria-hidden="true"
+                      />
+                      <div
+                        className="pointer-events-none absolute -bottom-24 -left-16 h-64 w-64 rounded-full bg-emerald-500/18 blur-3xl"
+                        aria-hidden="true"
+                      />
+                      {/* Faint precision dot mesh */}
+                      <div
+                        className="pointer-events-none absolute inset-0 opacity-[0.14]"
+                        style={{
+                          backgroundImage: 'radial-gradient(rgba(148,163,184,0.85) 1px, transparent 1px)',
+                          backgroundSize: '20px 20px',
+                        }}
+                        aria-hidden="true"
+                      />
 
-                      <div className="mt-6 flex max-w-sm flex-wrap items-center justify-center gap-2">
-                        {allLibraryLessons.slice(0, 4).map((item) => {
-                          const canDelete = !builtInLessonIds.has(item.id);
-                          return (
-                            <span
-                              key={item.id}
-                              className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:border-amber-300/50 hover:bg-white/10"
-                            >
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  unlockAudioPlayback();
-                                  setSketchLesson(item);
-                                  setHasStartedClassroom(true);
-                                  setInlineFeedback(null);
-                                  void consumeQuotaAndLog('live_sketch', item.question, true);
-                                }}
-                                className="inline-flex items-center gap-1.5 hover:text-white"
+                      <div className="relative z-10 flex w-full max-w-md flex-col items-center">
+                        {/* Stylized Mini 2D Sketch Preview Frame */}
+                        <div className="w-full max-w-[290px] overflow-hidden rounded-2xl border border-white/12 bg-[#060F20]/75 p-3 shadow-[0_20px_48px_-20px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-md">
+                          <div className="mb-2 flex items-center justify-between px-1">
+                            <div className="flex items-center gap-1.5">
+                              <span className="h-2 w-2 rounded-full bg-sky-400/80" />
+                              <span className="h-2 w-2 rounded-full bg-emerald-400/80" />
+                              <span className="h-2 w-2 rounded-full bg-white/25" />
+                            </div>
+                            <span className="font-mono text-[9.5px] font-medium text-sky-300/80">
+                              F = ma · E = mc²
+                            </span>
+                          </div>
+                          <svg viewBox="0 0 260 92" className="h-[88px] w-full" fill="none" aria-hidden="true">
+                            {/* Subtle orbit ellipse */}
+                            <ellipse
+                              cx="130"
+                              cy="46"
+                              rx="78"
+                              ry="24"
+                              transform="rotate(-14 130 46)"
+                              stroke="url(#heroOrbitGrad)"
+                              strokeWidth="1.8"
+                              strokeDasharray="4 3"
+                            />
+                            <ellipse
+                              cx="130"
+                              cy="46"
+                              rx="78"
+                              ry="24"
+                              transform="rotate(14 130 46)"
+                              stroke="url(#heroOrbitGrad2)"
+                              strokeWidth="1.8"
+                            />
+                            {/* Core atom/nucleus */}
+                            <circle cx="130" cy="46" r="10" fill="url(#heroCoreGrad)" />
+                            <circle cx="130" cy="46" r="17" stroke="rgba(56,189,248,0.28)" strokeWidth="1" />
+                            {/* Orbiting nodes */}
+                            <circle cx="62" cy="60" r="4" fill="#34D399" />
+                            <circle cx="198" cy="30" r="4" fill="#38BDF8" />
+                            {/* Clean vector arrows */}
+                            <path d="M22 72H52" stroke="rgba(148,163,184,0.45)" strokeWidth="1.4" strokeLinecap="round" />
+                            <path d="M22 64H42" stroke="rgba(56,189,248,0.5)" strokeWidth="1.4" strokeLinecap="round" />
+                            <path d="M210 72H238" stroke="rgba(52,211,153,0.55)" strokeWidth="1.4" strokeLinecap="round" />
+                            <defs>
+                              <linearGradient id="heroOrbitGrad" x1="50" y1="46" x2="210" y2="46" gradientUnits="userSpaceOnUse">
+                                <stop stopColor="#38BDF8" stopOpacity="0.9" />
+                                <stop offset="1" stopColor="#34D399" stopOpacity="0.7" />
+                              </linearGradient>
+                              <linearGradient id="heroOrbitGrad2" x1="50" y1="46" x2="210" y2="46" gradientUnits="userSpaceOnUse">
+                                <stop stopColor="#1D4ED8" stopOpacity="0.7" />
+                                <stop offset="1" stopColor="#38BDF8" stopOpacity="0.95" />
+                              </linearGradient>
+                              <radialGradient id="heroCoreGrad" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(127 43) scale(13)">
+                                <stop stopColor="#E0F2FE" />
+                                <stop offset="0.55" stopColor="#38BDF8" />
+                                <stop offset="1" stopColor="#1D4ED8" />
+                              </radialGradient>
+                            </defs>
+                          </svg>
+                        </div>
+
+                        <h2 className="mt-5 font-display text-xl font-extrabold tracking-tight text-white">
+                          {language === 'bn' ? '২ডি স্টুডিও প্রস্তুত' : '2D Studio Ready'}
+                        </h2>
+                        <p className="mt-1.5 max-w-xs text-[12.5px] leading-relaxed text-slate-300">
+                          {language === 'bn'
+                            ? 'প্রশ্ন করার পর এখানেই বড় ২ডি বোর্ড ও ধাপে ধাপে ব্যাখ্যা চালু হবে—চাইলে নিচের তৈরি লেসনও খুলতে পারেন।'
+                            : 'Your full 2D classroom board opens right after you ask—or launch a ready-made lesson below.'}
+                        </p>
+
+                        <div className="mt-5 flex max-w-sm flex-wrap items-center justify-center gap-2">
+                          {allLibraryLessons.slice(0, 4).map((item) => {
+                            const canDelete = !builtInLessonIds.has(item.id);
+                            return (
+                              <span
+                                key={item.id}
+                                className="inline-flex items-center gap-1 rounded-xl border border-white/15 bg-white/[0.07] px-3 py-1.5 text-xs font-medium text-slate-100 backdrop-blur-xs transition-all hover:border-emerald-400/55 hover:bg-white/[0.13] hover:shadow-[0_6px_20px_-8px_rgba(16,185,129,0.45)]"
                               >
-                                <Play className="h-3 w-3 fill-current text-amber-300" />
-                                <span>{item.question}</span>
-                              </button>
-                              {canDelete && (
                                 <button
                                   type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleDeleteLesson(item.id);
+                                  onClick={() => {
+                                    unlockAudioPlayback();
+                                    setSketchLesson(item);
+                                    setHasStartedClassroom(true);
+                                    setInlineFeedback(null);
+                                    void consumeQuotaAndLog('live_sketch', item.question, true);
                                   }}
-                                  aria-label={language === 'bn' ? `মুছুন: ${item.question}` : `Delete ${item.question}`}
-                                  className="ml-0.5 rounded p-0.5 text-slate-400 hover:bg-white/15 hover:text-red-300"
+                                  className="inline-flex items-center gap-1.5 hover:text-white"
                                 >
-                                  <X className="h-3 w-3" />
+                                  <Play className="h-3 w-3 fill-current text-emerald-300" />
+                                  <span>{item.question}</span>
                                 </button>
-                              )}
-                            </span>
-                          );
-                        })}
+                                {canDelete && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleDeleteLesson(item.id);
+                                    }}
+                                    aria-label={language === 'bn' ? `মুছুন: ${item.question}` : `Delete ${item.question}`}
+                                    className="ml-0.5 rounded p-0.5 text-slate-400 hover:bg-white/15 hover:text-rose-300"
+                                  >
+                                    <X className="h-3 w-3" />
+                                  </button>
+                                )}
+                              </span>
+                            );
+                          })}
+                        </div>
                       </div>
                     </div>
                   </div>

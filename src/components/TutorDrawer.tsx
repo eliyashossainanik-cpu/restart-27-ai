@@ -203,7 +203,7 @@ export function TutorDrawer({
               type="submit"
               disabled={isThinking || !input.trim()}
               aria-label="Send question"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--crimson)] text-white hover:bg-[var(--crimson-hover)] disabled:bg-[var(--surface-muted)] disabled:text-[var(--ink-faint)] transition-colors"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-teal-500 text-white hover:from-blue-500 hover:to-teal-400 disabled:bg-none disabled:bg-[var(--surface-muted)] disabled:text-[var(--ink-faint)] transition-all"
             >
               <Send className="h-4 w-4" />
             </button>

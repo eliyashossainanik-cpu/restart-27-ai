@@ -326,7 +326,7 @@ export function WhiteboardCanvas({
           <button
             type="button"
             onClick={handleAskBoard}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--crimson)] px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-[var(--crimson-hover)] whitespace-nowrap shrink-0 transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-blue-600 to-teal-500 px-2.5 py-1.5 text-xs font-semibold text-white shadow-xs hover:from-blue-500 hover:to-teal-400 whitespace-nowrap shrink-0 transition-all"
           >
             <Send className="h-3.5 w-3.5" />
             <span>{language === 'bn' ? 'বোর্ড যাচাই' : 'Ask AI'}</span>

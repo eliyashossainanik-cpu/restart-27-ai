@@ -1007,7 +1007,7 @@ export function LiveSketchWindow({
                   !voiceEnabled
                     ? 'border-[var(--border-hairline)] bg-[var(--surface)] text-[var(--ink-muted)]'
                     : voiceStatus === 'blocked'
-                      ? 'border-[var(--crimson)] bg-[var(--crimson)] text-white'
+                      ? 'border-blue-500/40 bg-gradient-to-r from-blue-600 to-teal-500 text-white'
                       : 'border-emerald-600/25 bg-[var(--sage-soft)] text-[var(--sage)]'
                 }`}
               >
@@ -1023,7 +1023,7 @@ export function LiveSketchWindow({
                   !voiceEnabled
                     ? 'border-[var(--border-hairline)] bg-[var(--surface)] text-[var(--ink-muted)] hover:bg-[var(--surface-muted)]'
                     : voiceStatus === 'blocked'
-                      ? 'border-[var(--crimson)] bg-[var(--crimson)] text-white'
+                      ? 'border-blue-500/40 bg-gradient-to-r from-blue-600 to-teal-500 text-white'
                       : 'border-emerald-600/25 bg-[var(--sage-soft)] text-[var(--sage)] hover:opacity-85'
                 }`}
               >
@@ -1063,7 +1063,7 @@ export function LiveSketchWindow({
                             <span
                               className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
                                 active
-                                  ? 'border-[var(--crimson)] bg-[var(--crimson)] text-white'
+                                  ? 'border-blue-500/40 bg-gradient-to-br from-blue-600 to-teal-500 text-white'
                                   : 'border-[var(--border-strong)]'
                               }`}
                             >
@@ -1275,7 +1275,7 @@ export function LiveSketchWindow({
                 <button
                   type="button"
                   onClick={handleUnblockAudio}
-                  className="absolute right-3 bottom-8 z-10 inline-flex items-center gap-1.5 rounded-lg bg-[var(--crimson)] px-3 py-2 text-xs font-semibold text-white shadow-md hover:bg-[var(--crimson-hover)]"
+                  className="absolute right-3 bottom-8 z-10 inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-blue-600 to-teal-500 px-3 py-2 text-xs font-semibold text-white shadow-md hover:from-blue-500 hover:to-teal-400"
                 >
                   <Volume2 className="h-3.5 w-3.5" />
                   <span>{language === 'bn' ? 'ভয়েস শুনতে ট্যাপ করুন' : 'Tap to hear voice'}</span>
@@ -1354,7 +1354,7 @@ export function LiveSketchWindow({
                       <span
                         className={`mt-0.5 flex h-5.5 w-5.5 shrink-0 items-center justify-center rounded-md font-mono text-[11px] font-bold tabular-nums ${
                           active
-                            ? 'bg-[var(--crimson)] text-white'
+                            ? 'bg-gradient-to-br from-blue-600 to-teal-500 text-white shadow-xs'
                             : 'bg-[var(--sage-badge-bg)] text-[var(--sage-badge-ink)]'
                         }`}
                       >
@@ -1555,7 +1555,7 @@ export function LiveSketchWindow({
                       aria-label={`Jump to step ${idx + 1}: ${s.stepTitle}`}
                       className={`flex h-7 w-7 items-center justify-center rounded-md font-mono text-xs font-bold transition-colors tabular-nums ${
                         active
-                          ? 'bg-[var(--crimson)] text-white shadow-xs'
+                          ? 'bg-gradient-to-br from-blue-600 to-teal-500 text-white shadow-xs'
                           : 'border border-[var(--border-hairline)] bg-[var(--surface-muted)] text-[var(--ink-muted)] hover:text-[var(--ink)]'
                       }`}
                     >
@@ -1589,7 +1589,7 @@ export function LiveSketchWindow({
               onClick={handleExportVideo}
               className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors whitespace-nowrap ${
                 isExporting
-                  ? 'border-[var(--crimson)] bg-[var(--crimson)] text-white'
+                  ? 'border-blue-500/40 bg-gradient-to-r from-blue-600 to-teal-500 text-white'
                   : 'border-[var(--border-hairline)] bg-[var(--surface)] text-[var(--ink)] hover:bg-[var(--surface-muted)]'
               }`}
             >
