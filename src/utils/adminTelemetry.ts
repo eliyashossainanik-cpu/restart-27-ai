@@ -51,9 +51,10 @@ export function buildDailyTrafficSeries(
   const buckets = new Map<string, { liveCalls: number; cacheHits: number }>();
 
   for (const row of logs) {
-    const day = typeof row.dayKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(row.dayKey)
-      ? row.dayKey
-      : '';
+    const day =
+      typeof row.dayKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(row.dayKey)
+        ? row.dayKey
+        : '';
     if (!day) continue;
     const prev = buckets.get(day) ?? { liveCalls: 0, cacheHits: 0 };
     if (row.cacheHit) prev.cacheHits += 1;
@@ -61,16 +62,33 @@ export function buildDailyTrafficSeries(
     buckets.set(day, prev);
   }
 
-  return Array.from(buckets.entries())
-    .sort(([a], [b]) => a.localeCompare(b))
-    .slice(-Math.max(1, maxDays))
-    .map(([dayKey, counts]) => ({
-      dayKey,
-      label: dayKey.slice(5),
+  if (buckets.size === 0) return [];
+
+  const days = Math.max(1, maxDays);
+  const sortedKeys = Array.from(buckets.keys()).sort((a, b) => a.localeCompare(b));
+  const latestKey = sortedKeys[sortedKeys.length - 1];
+  const todayKey = new Date().toISOString().slice(0, 10);
+  const endKey = latestKey > todayKey ? latestKey : todayKey;
+  const endDate = new Date(`${endKey}T00:00:00Z`);
+
+  const shortMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const series: DailyTrafficPoint[] = [];
+
+  for (let offset = days - 1; offset >= 0; offset -= 1) {
+    const d = new Date(endDate);
+    d.setUTCDate(endDate.getUTCDate() - offset);
+    const key = d.toISOString().slice(0, 10);
+    const counts = buckets.get(key) ?? { liveCalls: 0, cacheHits: 0 };
+    series.push({
+      dayKey: key,
+      label: `${shortMonths[d.getUTCMonth()]} ${d.getUTCDate()}`,
       liveCalls: counts.liveCalls,
       cacheHits: counts.cacheHits,
       total: counts.liveCalls + counts.cacheHits,
-    }));
+    });
+  }
+
+  return series;
 }
 
 export function buildFeatureBreakdown(

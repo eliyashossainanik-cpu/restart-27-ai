@@ -22,30 +22,35 @@ test('formatCompactNumber and formatLatencyMs format tabular dashboard values cl
   assert.equal(formatLatencyMs(1420), '1.42s');
 });
 
-test('buildDailyTrafficSeries aggregates sorted daily live vs cache hits', () => {
+test('buildDailyTrafficSeries aggregates contiguous 7-day window of live vs cache hits', () => {
   const series = buildDailyTrafficSeries([
     { dayKey: '2026-12-21', cacheHit: true },
     { dayKey: '2026-12-22', cacheHit: false },
     { dayKey: '2026-12-22', cacheHit: true },
     { dayKey: '2026-12-22', cacheHit: true },
     { dayKey: 'invalid', cacheHit: false },
-  ]);
+  ], 7);
 
-  assert.equal(series.length, 2);
-  assert.deepEqual(series[0], {
+  assert.equal(series.length, 7);
+  const d21 = series.find((d) => d.dayKey === '2026-12-21');
+  const d22 = series.find((d) => d.dayKey === '2026-12-22');
+  assert.deepEqual(d21, {
     dayKey: '2026-12-21',
-    label: '12-21',
+    label: 'Dec 21',
     liveCalls: 0,
     cacheHits: 1,
     total: 1,
   });
-  assert.deepEqual(series[1], {
+  assert.deepEqual(d22, {
     dayKey: '2026-12-22',
-    label: '12-22',
+    label: 'Dec 22',
     liveCalls: 1,
     cacheHits: 2,
     total: 3,
   });
+  // Empty days are zero-filled so the 7-day bar chart stays balanced
+  const emptyDay = series.find((d) => d.dayKey !== '2026-12-21' && d.dayKey !== '2026-12-22');
+  assert.equal(emptyDay?.total, 0);
 });
 
 test('buildFeatureBreakdown and computeLatencyBarWidth calculate proportions accurately', () => {

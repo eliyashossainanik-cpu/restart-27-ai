@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ShieldCheck, X } from 'lucide-react';
 import { PWAInstallButton } from './PWAInstallButton';
+import { APP_VERSION } from '../config/appVersion';
 
 interface SiteFooterProps {
   language: 'bn' | 'en';
@@ -125,7 +126,10 @@ export function SiteFooter({ language, onNavigate, isAdmin, isSignedIn, onSignIn
           </div>
 
           <div className="mt-7 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-hairline)] pt-4 font-mono text-[11px] text-[var(--ink-faint)]">
-            <span>© {new Date().getFullYear()} RESTART AI · {language === 'bn' ? 'সর্বস্বত্ব সংরক্ষিত' : 'All rights reserved'}</span>
+            <span>
+              © {new Date().getFullYear()} RESTART AI · {language === 'bn' ? 'সর্বস্বত্ব সংরক্ষিত' : 'All rights reserved'} ·{' '}
+              <span className="font-semibold text-[var(--ink-muted)]">{APP_VERSION}</span>
+            </span>
             <span>
               Developed by{' '}
               <a
