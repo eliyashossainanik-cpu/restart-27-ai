@@ -657,12 +657,12 @@ export function AdminDashboard(_props: AdminDashboardProps) {
   };
 
   const applyFreeLaunchPreset = () => {
-    setDefaultLimit('8');
+    setDefaultLimit('5');
     setVoiceMode('standard');
     setSafeFilterEnabled(true);
     setMaintenanceMode(false);
     showToast(
-      '100+ Student Free Preset staged (8 AI/day + Fast MP3) — click Save & Apply Live to publish.'
+      'Recommended Preset staged (5 AI/day + Fast MP3 · 1 guest max) — click Save & Apply Live to publish.'
     );
   };
 
@@ -964,7 +964,7 @@ export function AdminDashboard(_props: AdminDashboardProps) {
                     <div>
                       <p className="font-semibold text-emerald-100">Recommended Free Launch Profile</p>
                       <p className="mt-0.5 text-[11.5px] opacity-85">
-                        8 live AI lessons/day per student + Fast MP3 voice + Safe Filter enabled
+                        5 live AI lessons/day per signed-in student · Guests: 1 max (then Login Required) · Fast MP3 voice
                       </p>
                     </div>
                     <button
@@ -972,14 +972,14 @@ export function AdminDashboard(_props: AdminDashboardProps) {
                       onClick={applyFreeLaunchPreset}
                       className="rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-[#070D19] transition-colors hover:bg-emerald-400"
                     >
-                      Apply 100+ Free Preset
+                      Apply 5/Day Free Preset
                     </button>
                   </div>
 
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div>
                       <label className="block text-xs font-medium text-[#CBD5E1]">
-                        Daily Quota Limit (0 = Unlimited)
+                        Daily Quota Limit per User (0 = Unlimited)
                       </label>
                       <input
                         type="number"
@@ -989,6 +989,30 @@ export function AdminDashboard(_props: AdminDashboardProps) {
                         onChange={(e) => setDefaultLimit(e.target.value)}
                         className="mt-1.5 w-full rounded-lg border border-white/[0.1] bg-[#0A1120] px-3 py-2 font-mono text-sm text-[#F1F5F9] tabular-nums focus:border-sky-400 focus:outline-none"
                       />
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                        {[
+                          { val: '5', label: '5 / day' },
+                          { val: '8', label: '8 / day' },
+                          { val: '15', label: '15 / day' },
+                          { val: '0', label: 'Unlimited' },
+                        ].map((p) => (
+                          <button
+                            key={p.val}
+                            type="button"
+                            onClick={() => setDefaultLimit(p.val)}
+                            className={`rounded-md border px-2 py-0.5 font-mono text-[10.5px] font-medium transition-colors ${
+                              defaultLimit === p.val
+                                ? 'border-sky-400/50 bg-sky-500/20 text-sky-300'
+                                : 'border-white/[0.08] bg-[#0A1120] text-[#94A3B8] hover:border-white/[0.18] hover:text-[#F1F5F9]'
+                            }`}
+                          >
+                            {p.label}
+                          </button>
+                        ))}
+                      </div>
+                      <p className="mt-1.5 font-mono text-[10.5px] text-[#64748B]">
+                        Logged-out guests: 1 lesson max → Google Sign-In required
+                      </p>
                     </div>
                     <div>
                       <label className="block text-xs font-medium text-[#CBD5E1]">

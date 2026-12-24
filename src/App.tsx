@@ -187,6 +187,7 @@ function RestartAppShell() {
   const [quickInput, setQuickInput] = useState('');
   const [inlineFeedback, setInlineFeedback] = useState<string | null>(null);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [loginPromptOpen, setLoginPromptOpen] = useState(false);
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     try {
       return localStorage.getItem('restart_ai_theme') === 'dark' ? 'dark' : 'light';
@@ -388,6 +389,9 @@ function RestartAppShell() {
 
       const check = await consumeQuotaAndLog('tutor_chat', promptText, false);
       if (!check.allowed) {
+        if (check.requiresAuth) {
+          setLoginPromptOpen(true);
+        }
         setInlineFeedback(check.reason || 'Daily limit reached.');
         return;
       }
@@ -572,7 +576,19 @@ function RestartAppShell() {
           }
         }
 
-        // 3. Enforce admin daily limit BEFORE making a fresh Gemini API call
+        // 3. Enforce guest (1 max -> login required) and signed-in daily limit (default 5/day, admin-editable) BEFORE Gemini API call
+        if (!user && effectiveDailyUsed >= effectiveDailyLimit) {
+          setLoginPromptOpen(true);
+          setIsGeneratingSketch(false);
+          setPendingQuestion(null);
+          setHasStartedClassroom(false);
+          setInlineFeedback(
+            language === 'bn'
+              ? `অতিথি হিসেবে তোমার ১টি ফ্রি লেসন ব্যবহার শেষ। প্রতিদিন ${settings.defaultDailyLimit > 0 ? settings.defaultDailyLimit : 'আনলিমিটেড'}টি ফ্রি লেসন পেতে Google দিয়ে লগইন করো!`
+              : `Your 1 free guest lesson has been used. Sign in with Google to unlock ${settings.defaultDailyLimit > 0 ? `${settings.defaultDailyLimit} free lessons/day` : 'unlimited lessons'}!`
+          );
+          return;
+        }
         if (!isAdmin && effectiveDailyLimit > 0 && effectiveDailyUsed >= effectiveDailyLimit) {
           throw new Error(
             language === 'bn'
@@ -645,6 +661,10 @@ function RestartAppShell() {
       }
     },
     [
+      user,
+      effectiveDailyLimit,
+      effectiveDailyUsed,
+      settings.defaultDailyLimit,
       language,
       studyContext,
       allLibraryLessons,
@@ -1210,9 +1230,9 @@ function RestartAppShell() {
 
                 <button
                   type="button"
-                  onClick={() => setActiveTab('dashboard')}
+                  onClick={() => (!user ? setLoginPromptOpen(true) : setActiveTab('dashboard'))}
                   className={`shrink-0 font-mono text-[11px] font-semibold transition-colors hover:underline underline-offset-4 tabular-nums ${
-                    cooldownSecLeft > 0
+                    cooldownSecLeft > 0 || (!user && effectiveDailyUsed >= effectiveDailyLimit)
                       ? 'text-[var(--crimson)]'
                       : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
                   }`}
@@ -1221,13 +1241,17 @@ function RestartAppShell() {
                     ? language === 'bn'
                       ? `অপেক্ষা: ${cooldownSecLeft}সে · রিসেট দেখুন →`
                       : `Wait ${cooldownSecLeft}s · Reset & Quota →`
-                    : (quotaSnapshot?.dailyLimit ?? (effectiveDailyLimit > 0 ? effectiveDailyLimit : null))
+                    : !user
                       ? language === 'bn'
-                        ? `ব্যবহার: ${todayAiUsed}/${quotaSnapshot?.dailyLimit ?? effectiveDailyLimit} · রিসেট →`
-                        : `Used: ${todayAiUsed}/${quotaSnapshot?.dailyLimit ?? effectiveDailyLimit} · Reset →`
-                      : language === 'bn'
-                        ? `ব্যবহার: ${todayAiUsed}টি · রিসেট ও কোটা →`
-                        : `Used: ${todayAiUsed} · Limits & Reset →`}
+                        ? `ফ্রি ট্রায়াল: ${effectiveDailyUsed}/${effectiveDailyLimit} · লগইনে ${settings.defaultDailyLimit > 0 ? `${settings.defaultDailyLimit}টি/দিন` : 'আনলিমিটেড'} →`
+                        : `Guest Trial: ${effectiveDailyUsed}/${effectiveDailyLimit} · Sign in for ${settings.defaultDailyLimit > 0 ? `${settings.defaultDailyLimit}/day` : 'unlimited'} →`
+                      : effectiveDailyLimit > 0
+                        ? language === 'bn'
+                          ? `ব্যবহার: ${todayAiUsed}/${effectiveDailyLimit} · রিসেট →`
+                          : `Used: ${todayAiUsed}/${effectiveDailyLimit} · Reset →`
+                        : language === 'bn'
+                          ? `ব্যবহার: ${todayAiUsed}টি (আনলিমিটেড) →`
+                          : `Used: ${todayAiUsed} (Unlimited) →`}
                 </button>
               </div>
             </section>
@@ -1568,6 +1592,54 @@ function RestartAppShell() {
         onSubmitPrompt={(prompt) => void callTutorApi(prompt)}
         onToggleSpeech={() => setSpeechEnabled((v) => !v)}
       />
+
+      {loginPromptOpen && !user && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#040914]/70 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-label={language === 'bn' ? 'সাইন ইন প্রয়োজন' : 'Sign in required'}
+        >
+          <div className="relative w-full max-w-md overflow-hidden rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface)] p-6 text-center shadow-[0_32px_80px_-24px_rgba(2,6,23,0.75)]">
+            <button
+              type="button"
+              onClick={() => setLoginPromptOpen(false)}
+              className="absolute right-3.5 top-3.5 rounded-lg p-1.5 text-[var(--ink-faint)] hover:bg-[var(--surface-muted)] hover:text-[var(--ink)] transition-colors"
+              aria-label="Close"
+            >
+              <X className="h-4 w-4" />
+            </button>
+            <div className="mx-auto flex justify-center">
+              <BrandLogo size="md" />
+            </div>
+            <h3 className="mt-5 font-display text-xl font-extrabold tracking-tight text-[var(--ink)]">
+              {language === 'bn' ? 'এগিয়ে যেতে লগইন করো' : 'Sign in to continue'}
+            </h3>
+            <p className="mt-2.5 text-sm leading-relaxed text-[var(--ink-muted)]">
+              {language === 'bn'
+                ? `অতিথি হিসেবে সর্বোচ্চ ১টি নতুন AI লেসন ফ্রি পাওয়া যায়। Google দিয়ে সাইন ইন করলে প্রতিদিন ${settings.defaultDailyLimit > 0 ? `${settings.defaultDailyLimit}টি ফ্রি AI লেসন` : 'আনলিমিটেড AI লেসন'} ও ক্লাউড সেভ সুবিধা পাবে!`
+                : `Guests get 1 free new AI lesson. Sign in with Google to unlock ${settings.defaultDailyLimit > 0 ? `${settings.defaultDailyLimit} free AI lessons every day` : 'unlimited AI lessons'} plus cloud-saved notes & history!`}
+            </p>
+            <button
+              type="button"
+              onClick={async () => {
+                await handleGoogleSignIn();
+                setLoginPromptOpen(false);
+              }}
+              disabled={signingIn}
+              className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-teal-500 px-5 py-3 text-sm font-bold text-white shadow-md shadow-blue-600/25 hover:from-blue-500 hover:to-teal-400 disabled:opacity-60 transition-all"
+            >
+              <LogIn className="h-4 w-4" />
+              <span>{language === 'bn' ? 'Google দিয়ে সাইন ইন করো' : 'Continue with Google'}</span>
+            </button>
+            <p className="mt-3 text-xs text-[var(--ink-faint)]">
+              {language === 'bn'
+                ? 'জনপ্রিয় ও তৈরি লেসনগুলো লগইন ছাড়াই আনলিমিটেড দেখা যাবে।'
+                : 'Built-in & cached lessons remain free without signing in.'}
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -87,7 +87,7 @@ interface AuthContextValue {
     action: 'live_sketch' | 'video_lesson' | 'tutor_chat' | 'tts_voice',
     topic: string,
     cacheHit: boolean
-  ) => Promise<{ allowed: boolean; reason?: string }>;
+  ) => Promise<{ allowed: boolean; reason?: string; requiresAuth?: boolean }>;
   saveLessonMeta: (input: {
     id: string;
     title: string;
@@ -108,8 +108,11 @@ interface AuthContextValue {
   getIdToken: () => Promise<string | null>;
 }
 
+export const GUEST_DAILY_LIMIT = 1;
+export const DEFAULT_STUDENT_DAILY_LIMIT = 5;
+
 const DEFAULT_SETTINGS: PlatformSettings = {
-  defaultDailyLimit: 0, // 0 = Unlimited by default unless admin sets a cap
+  defaultDailyLimit: DEFAULT_STUDENT_DAILY_LIMIT, // Admin-editable anytime in Controls & Catalog (0 = Unlimited)
   maintenanceMode: false,
   voiceMode: 'hd',
   safeFilterEnabled: true,
@@ -160,7 +163,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           defaultDailyLimit:
             typeof d.defaultDailyLimit === 'number' && d.defaultDailyLimit >= 0
               ? d.defaultDailyLimit
-              : 0,
+              : DEFAULT_STUDENT_DAILY_LIMIT,
           maintenanceMode: Boolean(d.maintenanceMode),
           voiceMode,
           safeFilterEnabled: typeof d.safeFilterEnabled === 'boolean' ? d.safeFilterEnabled : true,
@@ -360,9 +363,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         ? guestQuota.used
         : 0;
 
-  // Admin can enforce either per-student dailyLimit (>0) or global defaultDailyLimit (>0); 0 means Unlimited
-  const effectiveDailyLimit =
-    user && profile && profile.dailyLimit > 0
+  // Guest users strictly get GUEST_DAILY_LIMIT (1) before Google Sign-In is required.
+  // Signed-in students use per-student dailyLimit override (>0) or global defaultDailyLimit (default 5; 0 = Unlimited).
+  const effectiveDailyLimit = !user || !profile
+    ? GUEST_DAILY_LIMIT
+    : profile.dailyLimit > 0
       ? profile.dailyLimit
       : settings.defaultDailyLimit > 0
         ? settings.defaultDailyLimit
@@ -375,16 +380,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       action: 'live_sketch' | 'video_lesson' | 'tutor_chat' | 'tts_voice',
       topic: string,
       cacheHit: boolean
-    ): Promise<{ allowed: boolean; reason?: string }> => {
+    ): Promise<{ allowed: boolean; reason?: string; requiresAuth?: boolean }> => {
       const dayKey = getTodayKey();
       const safeTopic = (topic.trim() || 'Study Topic').slice(0, 160);
 
       if (!user || !profile) {
         const cur = readGuestQuota();
-        if (settings.defaultDailyLimit > 0 && cur.used >= settings.defaultDailyLimit && !cacheHit) {
+        if (cur.used >= GUEST_DAILY_LIMIT && !cacheHit) {
+          const nextLimitText =
+            settings.defaultDailyLimit > 0 ? `${settings.defaultDailyLimit}টি` : 'আনলিমিটেড';
           return {
             allowed: false,
-            reason: `আজকের বরাদ্দ (${settings.defaultDailyLimit}টি) পূর্ণ হয়েছে। আগামীকাল আবার রিসেট হবে অথবা সাইন ইন করো।`,
+            requiresAuth: true,
+            reason: `অতিথি হিসেবে তোমার ${GUEST_DAILY_LIMIT}টি ফ্রি লেসন ব্যবহার শেষ। প্রতিদিন ${nextLimitText} ফ্রি AI লেসন পেতে Google দিয়ে লগইন করো!`,
           };
         }
         const next = { date: dayKey, used: cacheHit ? cur.used : cur.used + 1 };
