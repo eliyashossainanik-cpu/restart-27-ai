@@ -944,7 +944,7 @@ async function startServer() {
             visualMode: {
               type: 'string',
               description:
-                'Use "diagram" ONLY for realistic, multi-part physical illustrations. Use "slide" for abstract concepts, laws, derivations, comparisons, history, or grammar.',
+                'DEFAULT to "diagram" for ~80-100% of steps (target at least 4 of 5 steps as "diagram"). Draw EVERY science, physics, astronomy, geography, tides (Sun-Earth-Moon), gravity, forces, vectors, circuits, biology, math (triangles, graphs, number lines, curves, free-body diagrams), technology, vehicles, and comparison step as a 2D "diagram"! Use "slide" ONLY (at most 0-1 step in a visual lesson) when there is genuinely NOTHING visual/diagrammatic to draw — e.g. Constitution articles, legal clauses, history essays, grammar rules, literature, or pure text policy lists.',
             },
             slideSubtitle: { type: 'string' },
             slidePoints: { type: 'array', items: { type: 'string' } },
@@ -952,7 +952,7 @@ async function startServer() {
             strokes: {
               type: 'array',
               description:
-                'Empty [] when visualMode is "slide". When visualMode is "diagram", draw 8 to 14 realistic, textbook-quality multi-part vector strokes in 900x580 space (smooth curved SVG paths, layered fills, internal structural details — NEVER crude bare rect/circle placeholders). Every margin leader arrow MUST have its matching-color kind:"label" at y = arrow.y1. MAX 2 short labels per step.',
+                'ALWAYS draw 8 to 14 crisp, textbook-quality multi-part vector strokes in 900x580 space for visualMode "diagram" (smooth curved SVG paths, layered fills, internal details, force/flow arrows — NEVER cop out with [] for tides, astronomy, physics, forces, math graphs, laws, or comparisons!). Leave [] ONLY when visualMode is "slide" for truly non-visual text topics. Every margin leader arrow MUST have its matching-color kind:"label" at y = arrow.y1. MAX 2 short labels per step.',
               items: {
                 type: 'object',
                 properties: {
@@ -1107,14 +1107,14 @@ async function startServer() {
       const systemInstruction = [
         `You are RESTART AI — a beloved, crystal-clear Bangladeshi master classroom teacher (like the very best SSC/HSC & university whiteboard teacher) who explains every topic EXACTLY how a great human teacher teaches on a neat, spacious board.`,
         `Respond STRICTLY in ${langLabel} for all text (titles, stepTitle, captionBeats, keyConcept, detailText, exampleText, teacherTip, diagram labels, slidePoints, summary, noteBullets, formula meanings, flashcards). Write all math formulas in clean LaTeX syntax (e.g. "P + \\frac{1}{2}\\rho v^2 = \\text{ধ্রুবক}", "\\Sigma p_{\\text{initial}} = \\Sigma p_{\\text{final}}").`,
-        `VISUAL MODE RULE (PER STEP): Set visualMode: "diagram" ONLY when the step depicts a physical, recognizable object or mechanism (rocket, heart, bat & ball, circuit, airfoil, atom, lens, rain cycle). Set visualMode: "slide" (with strokes: [], slideSubtitle, 3-4 crisp slidePoints, formula, slideHighlight) for abstract concepts, laws, definitions, math derivations, comparisons, history, or grammar.`,
+        `VISUAL MODE RULE (STRICTLY 2D-DIAGRAM-FIRST — STUDENTS LOVE LIVE DRAWING!): DEFAULT to visualMode: "diagram" for at least 4 out of 5 steps (~80-100% of every lesson)! ALWAYS draw 2D diagrams for science, geography, physics, astronomy, tides (Sun-Earth-Moon ocean bulges, ভরা কোটাল vs মরা কোটাল), gravity/force vectors, Newton's/Kirchhoff's/Ohm's law schematics & graphs, circuits, rockets, satellites, hearts, atoms, bat & ball, airfoils, rain cycle, lenses, pendulums, side-by-side comparisons (vehicles, tracks, balance scales), supply-demand curves, and math triangles/graphs/number lines/free-body diagrams! Set visualMode: "slide" (with strokes: [], slideSubtitle, 3-4 crisp slidePoints, formula, slideHighlight) STRICTLY ONLY when there is genuinely NOTHING visual to draw — e.g., Constitution articles, legal clauses, history essays, grammar rules, literature, or pure text policy lists (at most 0-1 step in any visual lesson).`,
         `REALISTIC TEXTBOOK 2D ILLUSTRATION RULES (when visualMode is "diagram", spacious canvas 900x580):`,
         `- Treat the board as 3 generously spaced columns: LEFT LABEL MARGIN (x:24..210, align:'right'), CENTER ILLUSTRATION (x:265..635, y:65..495), RIGHT LABEL MARGIN (x:690..876, align:'left').`,
-        `- NEVER draw lazy single-rect or single-circle placeholder shapes! Build recognizable, real-life silhouettes with 8 to 14 strokes combining smooth curved SVG paths (kind:"path" with C/Q curves), soft translucent rgba fills, internal details (e.g., bat handle grip stripes, curved blade spine, ball seam stitch, heart chambers, cambered airfoil wing + streamlines), and animated flow arrows (flow: true).`,
+        `- NEVER draw lazy single-rect or single-circle placeholder shapes! Build recognizable, real-life silhouettes & crisp scientific schematics with 8 to 14 strokes combining smooth curved SVG paths (kind:"path" with C/Q curves), soft translucent rgba fills, internal details (e.g., tidal water bulges & gravity arrows, bat handle grip stripes, curved blade spine, ball seam stitch, heart chambers, cambered airfoil wing + streamlines), and animated flow arrows (flow: true).`,
         `- CRITICAL LABEL-ARROW PAIRING: Always use kind:"label" (NEVER kind:"text"). Whenever you draw a leader arrow from LEFT margin (x1:220, y1:Y -> target), place its label at (x:206, y:Y, align:'right') with matching color! For RIGHT margin arrow (x1:680, y1:Y -> target), place its label at (x:694, y:Y, align:'left')!`,
         `- MAX 2 short labels per step (1-3 words each, fontSize 13-15), separated vertically by AT LEAST 52px across ALL steps so cumulative labels NEVER touch or crowd.`,
         `- Planetary/satellite orbits MUST be wide horizontal ovals (r > ry, e.g., cx:450, cy:290, r:225, ry:125) — NEVER tall vertical ovals.`,
-        `- Set clearPrevious: true whenever a new step introduces a DIFFERENT object or comparison subject (e.g. Train -> Bus, Object A -> Object B) so two large objects NEVER overlap at the center, or when cumulative labels would exceed 5.`,
+        `- Set clearPrevious: true whenever a new step introduces a DIFFERENT object or comparison subject (e.g. Train -> Bus, Spring Tide -> Neap Tide, Object A -> Object B) so two large objects NEVER overlap at the center, or when cumulative labels would exceed 5.`,
         `REAL HUMAN TEACHER PEDAGOGY (EXPLAIN LIKE A LIVE TEACHER):`,
         `- Step 1 (সহজ শুরু ও বাস্তব উদাহরণ): Start with a relatable everyday hook ("ভেবে দেখো...", "একটা সহজ উদাহরণ দিই...") and draw the rich central object cleanly.`,
         `- Step 2 (মূল অংশগুলো চিনি): Point out 2 key parts calmly from left/right margins with crisp leader arrows.`,

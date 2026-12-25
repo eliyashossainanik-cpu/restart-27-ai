@@ -137,3 +137,56 @@ test('decideStepVisual routes strictly conceptual topics (constitution) directly
   assert.equal(decision.mode, 'slide');
   assert.equal(decision.reason, 'conceptual');
 });
+
+test('decideStepVisual prefers 2D canvas and matched diagrams over visualMode "slide" on non-conceptual lessons', () => {
+  const tidesLesson = {
+    question: 'জোয়ার-ভাটা কীভাবে হয়?',
+    title: 'জোয়ার-ভাটা: চন্দ্র ও সূর্যের মহাকর্ষীয় প্রভাব',
+    subjectTag: 'ভূগোল ও পরিবেশ',
+  };
+  const misTaggedSketchStep = {
+    id: 's2',
+    stepTitle: 'সূর্যের প্রভাব ও জোয়ারের প্রকারভেদ',
+    captionBeats: ['সূর্য, পৃথিবী ও চাঁদ এক সরলরেখায় থাকলে ভরা কোটাল হয়।'],
+    visualMode: 'slide' as const,
+    strokes: [
+      { id: 'sun', kind: 'circle' as const, x: 290, y: 280, radius: 42, color: '#B45309' },
+      { id: 'earth', kind: 'circle' as const, x: 470, y: 280, radius: 34, color: '#15803D' },
+      { id: 'moon', kind: 'circle' as const, x: 590, y: 280, radius: 16, color: '#64748B' },
+      { id: 'l1', kind: 'label' as const, x: 206, y: 280, text: 'সূর্য', color: '#B45309' },
+    ],
+  };
+  const sketchDecision = decideStepVisual(tidesLesson, misTaggedSketchStep, 1);
+  assert.equal(sketchDecision.mode, 'canvas_diagram');
+  assert.equal(sketchDecision.reason, 'quality_sketch');
+
+  const compareLesson = {
+    question: 'ট্রেন নাকি প্লেন: কোনটি দ্রুতগামী?',
+    title: 'ট্রেন নাকি প্লেন',
+    subjectTag: 'পদার্থবিজ্ঞান',
+  };
+  const misTaggedEmptySlide = {
+    id: 's2',
+    stepTitle: 'গতির তুলনা',
+    captionBeats: ['প্লেনের গতি ট্রেনের চেয়ে বেশি।'],
+    visualMode: 'slide' as const,
+    strokes: [],
+  };
+  const fallbackDecision = decideStepVisual(compareLesson, misTaggedEmptySlide, 1);
+  assert.equal(fallbackDecision.mode, 'rich_diagram');
+  if (fallbackDecision.mode === 'rich_diagram') {
+    assert.equal(fallbackDecision.diagramId, 'train_vs_plane');
+  }
+
+  // Rare truly non-visual slide step with no matching diagram still renders as slide
+  const emptyTidesSlide = {
+    id: 's5',
+    stepTitle: 'জোয়ার-ভাটার গুরুত্ব',
+    captionBeats: ['নৌ-চলাচল ও মৎস্য চাষে সহায়ক।'],
+    visualMode: 'slide' as const,
+    strokes: [],
+  };
+  const allowedSlide = decideStepVisual(tidesLesson, emptyTidesSlide, 4);
+  assert.equal(allowedSlide.mode, 'slide');
+});
+

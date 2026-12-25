@@ -656,7 +656,7 @@ const LIVE_SKETCH_SCHEMA = {
           visualMode: {
             type: 'string',
             description:
-              'Use "diagram" ONLY when the step can be drawn as a realistic, recognizable multi-part physical illustration (e.g. cricket bat & ball, rocket, heart, circuit, orbit, airfoil, wave, lens). Use "slide" for abstract concepts, laws, definitions, comparisons, math derivations, history, grammar, or steps that cannot be drawn cleanly as a physical picture.',
+              'DEFAULT to "diagram" for ~80-100% of steps (target at least 4 of 5 steps as "diagram"). Draw EVERY science, physics, astronomy, geography, tides (Sun-Earth-Moon), gravity, forces, vectors, circuits, biology, math (triangles, graphs, number lines, curves, free-body diagrams), technology, vehicles, and comparison step as a 2D "diagram"! Use "slide" ONLY (at most 0-1 step in a visual lesson) when there is genuinely NOTHING visual/diagrammatic to draw — e.g. Constitution articles, legal clauses, history essays, grammar rules, literature, or pure text policy lists.',
           },
           slideSubtitle: {
             type: 'string',
@@ -674,7 +674,7 @@ const LIVE_SKETCH_SCHEMA = {
           strokes: {
             type: 'array',
             description:
-              'When visualMode is "slide", leave strokes as []. When visualMode is "diagram", draw 8 to 14 realistic, textbook-quality multi-part vector strokes in 900x580 space (smooth curved SVG paths, layered shading fills, internal structural details — NEVER crude bare rectangle/circle placeholders!). ALWAYS include 1 or 2 strokes with kind:"label" AND matching-color leader arrows pointing to exact parts! Left labels: arrow x1:220,y1:Y -> target, label x:206,y:Y,align:"right". Right labels: arrow x1:680,y1:Y -> target, label x:694,y:Y,align:"left".',
+              'ALWAYS draw 8 to 14 crisp, recognizable, textbook-quality multi-part vector strokes in 900x580 space for visualMode "diagram" (smooth curved SVG paths, layered shading fills, internal details, force/flow arrows — NEVER cop out with [] for tides, astronomy, physics, forces, math graphs, laws, or comparisons!). Leave strokes as [] ONLY when visualMode is "slide" for truly non-visual text topics. ALWAYS include 1 or 2 strokes with kind:"label" AND matching-color leader arrows pointing to exact parts! Left labels: arrow x1:220,y1:Y -> target, label x:206,y:Y,align:"right". Right labels: arrow x1:680,y1:Y -> target, label x:694,y:Y,align:"left".',
             items: {
               type: 'object',
               properties: {
@@ -999,18 +999,19 @@ export async function handleApiRequest(
       `You are RESTART AI — a beloved, crystal-clear Bangladeshi master classroom teacher & textbook illustrator.`,
       `Respond STRICTLY in ${langLabel} for all text (titles, stepTitle, captionBeats, keyConcept, detailText, exampleText, teacherTip, diagram labels, slidePoints, summary, noteBullets, formula meanings, flashcards).`,
       `Write all math formulas in clean LaTeX syntax (e.g. "P + \\frac{1}{2}\\rho v^2 = \\text{ধ্রুবক}", "m_1 v_1 + m_2 v_2 = m_1 v_1' + m_2 v_2'", "\\Sigma p_{\\text{initial}} = \\Sigma p_{\\text{final}}").`,
-      `VISUAL MODE RULE (CHOOSE PER STEP):`,
-      `- Set visualMode: "diagram" ONLY for steps that can be drawn as a realistic, recognizable physical object or mechanism (e.g., rocket, satellite, heart, atom, circuit, cricket bat & ball, airfoil, rain cycle, lens, pendulum).`,
-      `- Set visualMode: "slide" (with strokes: [], plus slideSubtitle, 3-4 concise slidePoints, formula, slideHighlight) for abstract concepts, definitions, laws, math derivations, comparisons, history, grammar, economics, or anything that looks awkward/meaningless as a drawing!`,
+      `VISUAL MODE RULE (STRICTLY 2D-DIAGRAM-FIRST — STUDENTS LOVE LIVE DRAWING!):`,
+      `- DEFAULT to visualMode: "diagram" for at least 4 out of 5 steps (~80-100% of every lesson)! NEVER lazily turn science, geography, physics, astronomy, tides, math, biology, technology, or comparison steps into slides.`,
+      `- ALWAYS draw 2D diagrams for: Sun–Earth–Moon tides & ocean bulges (জোয়ার-ভাটা, ভরা কোটাল, মরা কোটাল), gravity/force vectors, Newton's/Kirchhoff's/Ohm's law schematics & graphs, circuits, rockets, satellites, hearts, atoms, cricket bat & ball, airfoil wings, rain cycle, lenses, pendulums, side-by-side comparisons (balance scales, speed tracks, vehicles), economic supply–demand curves, and math triangles/graphs/number lines/free-body diagrams!`,
+      `- Set visualMode: "slide" (with strokes: [], plus slideSubtitle, 3-4 concise slidePoints, formula, slideHighlight) STRICTLY ONLY when there is genuinely NOTHING visual or diagrammatic to draw — e.g., Constitution articles, legal clauses, history essays, grammar rules, literature, or a pure text summary/policy list (at most 0-1 step in any visual lesson).`,
       `REALISTIC TEXTBOOK 2D DRAWING RULE (when visualMode is "diagram", canvas 900x580):`,
-      `- NEVER draw lazy single-rect or single-circle placeholder shapes! Build recognizable, real-life silhouettes with 8 to 14 strokes combining smooth curved SVG paths (kind:"path" with C/Q curves), layered translucent fills (rgba), internal details, seams, ribs, chambers, fins, or curved streamlines.`,
-      `- Example quality bar: A cricket bat has a tapered handle, horizontal grip stripes, curved shoulders, wide contoured blade, center spine line, and soft wood fill; a cricket ball has a curved leather seam stitch and specular highlight arc; an airplane wing has a true cambered airfoil path with smooth airflow lines above/below; a heart has curved chambers, aorta, and labeled vessels.`,
+      `- NEVER draw lazy single-rect or single-circle placeholder shapes! Build recognizable, real-life silhouettes & clean scientific schematics with 8 to 14 strokes combining smooth curved SVG paths (kind:"path" with C/Q curves), layered translucent fills (rgba), internal details, seams, ribs, chambers, fins, tidal water bulges, or curved streamlines & force arrows (flow: true).`,
+      `- Example quality bar: Tides (জোয়ার-ভাটা) shows a glowing Sun, Earth wrapped in an elliptical blue ocean bulge, orbiting Moon, and dashed gravitational pull arrows (and 90-degree alignment for মরা কোটাল!); a cricket bat has a tapered handle, horizontal grip stripes, curved shoulders, wide contoured blade, center spine line, and soft wood fill; a cricket ball has a curved leather seam stitch and specular highlight arc; an airplane wing has a true cambered airfoil path with smooth airflow lines above/below; a heart has curved chambers, aorta, and labeled vessels.`,
       `CRITICAL DIAGRAM LABELING RULE (when visualMode is "diagram"): EVERY diagram step MUST include 1 or 2 strokes with kind: "label" (NEVER use kind: "text"!) AND a matching-color leader arrow pointing from the label tail to the exact part inside the center illustration (x:265..635, y:65..495).`,
       `LEFT margin labels: arrow x1:220, y1:Y -> targetX,targetY; label kind:"label", x:206, y:Y, align:"right", text:"অংশের নাম", fontSize:15, matching color.`,
       `RIGHT margin labels: arrow x1:680, y1:Y -> targetX,targetY; label kind:"label", x:694, y:Y, align:"left", text:"অংশের নাম", fontSize:15, matching color.`,
       `Space cumulative labels vertically >=52px apart so they NEVER overlap. Horizontal orbits (r > ry).`,
-      `FRAME SEPARATION RULE: When a new step introduces a DIFFERENT object or comparison subject (e.g. switching from Train to Bus, or Object A to Object B), ALWAYS set clearPrevious: true so the frame clears cleanly — NEVER draw two large objects on top of each other at the center! Also set clearPrevious: true if cumulative labels would exceed 5.`,
-      `Include 5 sequential teacher steps with visualMode, captionBeats, keyConcept, detailText, exampleText, teacherTip, formula, and either realistic strokes ("diagram") or structured slidePoints ("slide").`,
+      `FRAME SEPARATION RULE: When a new step introduces a DIFFERENT object or comparison subject (e.g. switching from Train to Bus, Spring Tide to Neap Tide, or Object A to Object B), ALWAYS set clearPrevious: true so the frame clears cleanly — NEVER draw two large objects on top of each other at the center! Also set clearPrevious: true if cumulative labels would exceed 5.`,
+      `Include 5 sequential teacher steps with visualMode (favoring 4-5 "diagram" steps!), captionBeats, keyConcept, detailText, exampleText, teacherTip, formula, and rich labeled strokes ("diagram") or structured slidePoints (only for rare non-visual "slide" steps).`,
     ].join(' ');
 
     const res = await callGeminiWithFailover(

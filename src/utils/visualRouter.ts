@@ -290,14 +290,13 @@ export function inferSlideKind(
 }
 
 /**
- * Smart Per-Step Visual Decision Engine (Live Pen-Sketch FIRST!):
+ * Smart Per-Step Visual Decision Engine (2D Live Pen-Sketch FIRST!):
  * 1. Strictly conceptual topics (constitution, law, history, grammar) -> Teacher Lecture Slide.
- * 2. Explicitly requested slide steps -> Teacher Lecture Slide.
- * 3. Steps with genuine live AI whiteboard strokes -> ALWAYS animate the live pen-sketch canvas!
- *    (Never hijack a good live sketch with a static pre-made template.)
- * 4. ONLY when a step has NO strokes or broken/unlabeled placeholder boxes:
+ * 2. Steps with genuine live AI whiteboard strokes -> ALWAYS animate the live pen-sketch canvas
+ *    (even if visualMode was accidentally tagged "slide"!).
+ * 3. Non-conceptual steps with NO strokes, slide tag, or crude unlabeled boxes:
  *    - If non-conclusion step matches a verified, conflict-free textbook diagram -> animated SVG fallback.
- *    - Otherwise -> crisp Teacher Lecture Slide (NEVER leave the board blank!).
+ *    - Otherwise (or if explicitly marked "slide" with no diagram) -> crisp Teacher Lecture Slide.
  */
 export function decideStepVisual(
   lesson: Pick<LiveSketchLesson, 'question' | 'title' | 'subjectTag'> & { id?: string },
@@ -313,17 +312,13 @@ export function decideStepVisual(
     return { mode: 'slide', slideKind, reason: 'conceptual' };
   }
 
-  // 2. Explicitly marked slide step
-  if (step.visualMode === 'slide') {
-    return { mode: 'slide', slideKind, reason: 'conceptual' };
-  }
-
-  // 3. Honor live AI pen-sketch FIRST! Watching the pen draw stroke-by-stroke is the signature UX.
+  // 2. Honor live AI pen-sketch FIRST! Watching the pen draw stroke-by-stroke is the signature 2D UX,
+  //    even if a visual science/geography step was mistakenly tagged visualMode: "slide".
   if (isQualityCanvasDiagram(step)) {
     return { mode: 'canvas_diagram', reason: 'quality_sketch' };
   }
 
-  // 4. Fallback when AI omitted strokes or returned crude unlabeled boxes:
+  // 3. Fallback when AI omitted strokes, tagged "slide" on a visual topic, or drew crude unlabeled boxes:
   const isExplicitConclusionOrFormula =
     stepIndex >= 3 &&
     /উপসংহার|সারাংশ|সূত্র|তুলনা|সীমাবদ্ধতা|সিদ্ধান্ত|conclusion|summary|formula/i.test(step.stepTitle);
@@ -341,6 +336,11 @@ export function decideStepVisual(
     if (matchedDiagram) {
       return { mode: 'rich_diagram', diagramId: matchedDiagram, reason: 'matched_topic' };
     }
+  }
+
+  // 4. Explicitly marked slide step (only when no valid strokes or matched diagram exist)
+  if (step.visualMode === 'slide') {
+    return { mode: 'slide', slideKind, reason: 'conceptual' };
   }
 
   // 5. Never leave the board blank — render a structured Teacher Lecture Slide
